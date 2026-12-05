@@ -107,8 +107,12 @@ mod tests {
     fn cdn_integrity_matches_bundled_files() {
         // CDN の integrity と同梱ファイルがずれていないこと（バージョン更新時の更新漏れ防止）
         let h = head(false);
-        assert!(h.contains(&format!("integrity=\"sha384-{}\"", sha384_b64(KATEX_JS.as_bytes()))));
-        assert!(h.contains(&format!("integrity=\"sha384-{}\"", sha384_b64(KATEX_CSS.as_bytes()))));
+        assert!(h.contains(&format!("integrity=\"sha384-{}\"", sha384_b64(KATEX_JS.as_bytes()))),
+            "同梱ファイルが配布元と一致しません。改行コードが変換されていないか（.gitattributes）、CDN_HEAD の integrity を更新し忘れていないか確認してください"
+        );
+        assert!(h.contains(&format!("integrity=\"sha384-{}\"", sha384_b64(KATEX_CSS.as_bytes()))),
+            "同梱ファイルが配布元と一致しません。改行コードが変換されていないか（.gitattributes）、CDN_HEAD の integrity を更新し忘れていないか確認してください"
+        );
         assert_eq!(h.matches("crossorigin=\"anonymous\"").count(), 2);
         assert!(h.contains("typeof katex === \"undefined\""));
     }

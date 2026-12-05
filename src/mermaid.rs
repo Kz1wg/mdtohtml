@@ -75,7 +75,9 @@ mod tests {
     #[test]
     fn cdn_integrity_matches_bundled_file() {
         let h = head(false);
-        assert!(h.contains(&format!("integrity=\"sha384-{}\"", sha384_b64(MERMAID_JS.as_bytes()))));
+        assert!(h.contains(&format!("integrity=\"sha384-{}\"", sha384_b64(MERMAID_JS.as_bytes()))),
+            "同梱ファイルが配布元と一致しません。改行コードが変換されていないか（.gitattributes）、CDN_HEAD の integrity を更新し忘れていないか確認してください"
+        );
         assert!(h.contains("crossorigin=\"anonymous\""));
         assert!(h.contains("typeof mermaid === \"undefined\""));
         assert!(h.contains("securityLevel: \"strict\""));

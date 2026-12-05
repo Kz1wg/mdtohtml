@@ -1,0 +1,4 @@
+# 同梱している外部ライブラリ（KaTeX・Mermaid）は、OS によって改行コードを変換しない。
+# 配布元とバイト単位で同じ内容に保たないと、CDN 読み込み用の SRI ハッシュと一致しなくなる
+# （Windows の core.autocrlf で LF → CRLF に変わるのを防ぐ）
+assets/** -text
