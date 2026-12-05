@@ -1,5 +1,11 @@
 # タグ（例: v0.2.0）を push すると、各 OS 向けの実行ファイルをビルドして
-# GitHub Releases に添付する。Actions タブから手動実行した場合はビルドのみ（成果物は Artifacts に残る）。
+# GitHub Releases に添付し、インストールスクリプト（install.sh / install.ps1）で入れられるか確認する。
+# Actions タブから手動実行した場合はビルドのみ（成果物は Artifacts に残る）。
+#
+# 添付するファイル:
+#   mdtohtml-<target>.zip     全 OS（手動でダウンロードする人向け）
+#   mdtohtml-<target>.tar.gz  macOS / Linux（install.sh が使う）
+#   SHA256SUMS.txt            上のファイルの SHA256（インストールスクリプトが照合する）
 name: Release
 
 on:
@@ -19,12 +25,16 @@ jobs:
         include:
           - target: x86_64-pc-windows-msvc
             os: windows-latest
+          - target: aarch64-pc-windows-msvc
+            os: windows-11-arm
           - target: aarch64-apple-darwin
             os: macos-latest
           - target: x86_64-apple-darwin
             os: macos-latest
           - target: x86_64-unknown-linux-gnu
             os: ubuntu-latest
+          - target: aarch64-unknown-linux-gnu
+            os: ubuntu-24.04-arm
     runs-on: ${{ matrix.os }}
 
     steps:
@@ -63,11 +73,12 @@ jobs:
           mkdir "$name"
           cp target/${{ matrix.target }}/release/mdtohtml README.md README.ja.md LICENSE "$name"
           zip -r "$name.zip" "$name"
+          tar -czf "$name.tar.gz" "$name"
 
       - uses: actions/upload-artifact@v7
         with:
           name: mdtohtml-${{ matrix.target }}
-          path: mdtohtml-${{ matrix.target }}.zip
+          path: mdtohtml-${{ matrix.target }}.*
 
   release:
     name: Publish release
@@ -80,7 +91,51 @@ jobs:
           path: dist
           merge-multiple: true
 
+      - name: Checksums
+        working-directory: dist
+        run: sha256sum *.zip *.tar.gz > SHA256SUMS.txt && cat SHA256SUMS.txt
+
       - uses: softprops/action-gh-release@v3
         with:
-          files: dist/*.zip
+          files: |
+            dist/*.zip
+            dist/*.tar.gz
+            dist/SHA256SUMS.txt
           generate_release_notes: true
+
+  # 公開したリリースを、利用者と同じ手順（インストールスクリプト）で入れて動くか確認する
+  verify-install:
+    name: Verify install (${{ matrix.os }})
+    needs: release
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    env:
+      MDTOHTML_VERSION: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install (macOS / Linux)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          sh ./install.sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Install (Windows)
+        # 利用者に最も多い Windows PowerShell 5.1 で、irm ... | iex と同じ形で実行する
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          Get-Content -Raw ./install.ps1 | Invoke-Expression
+          Join-Path $env:LOCALAPPDATA 'Programs\mdtohtml' | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+
+      - name: Run
+        shell: bash
+        run: |
+          mdtohtml --version
+          printf '# Test\n\n## Section\n' > check.md
+          mdtohtml --toc check.md
+          grep -q 'nav class="toc"' check.html

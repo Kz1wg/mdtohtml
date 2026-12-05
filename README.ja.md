@@ -22,16 +22,43 @@ mdtohtml は、こうした Markdown を、**人が読みやすく、内容を�
 
 ## インストール
 
-### ビルド済みの実行ファイルを使う（Rust 不要）
+### コマンド 1 行でインストールする（おすすめ）
+
+**Mac / Linux**（ターミナルで実行）
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Kz1wg/mdtohtml/master/install.sh | sh
+```
+
+**Windows**（PowerShell で実行）
+
+```powershell
+irm https://raw.githubusercontent.com/Kz1wg/mdtohtml/master/install.ps1 | iex
+```
+
+- 使っている OS と CPU に合った最新版を、[Releases](https://github.com/Kz1wg/mdtohtml/releases) からダウンロードします
+- ダウンロードしたファイルの SHA256 を照合し、壊れていたり改ざんされていたりしたらインストールしません
+- 置き場所は、Mac / Linux は `~/.local/bin`、Windows は `%LOCALAPPDATA%\Programs\mdtohtml` です。管理者権限は使いません
+  - Windows は、置き場所をユーザーの PATH に自動で追加します。新しく開いたターミナルから使えます
+  - Mac / Linux は、`~/.local/bin` が PATH に入っていなければ、追加する方法を表示します
+- 同じコマンドをもう一度実行すると、最新版に更新します
+- 環境変数で、バージョン（`MDTOHTML_VERSION=v0.4.0`）や置き場所（`MDTOHTML_INSTALL_DIR`）を指定できます
+
+アンインストールするときは、置き場所の `mdtohtml`（Windows では `mdtohtml.exe`）を削除します。
+Windows では、必要なら環境変数の設定画面で、ユーザーの PATH からそのフォルダを外します。
+
+### ビルド済みの実行ファイルを手動で入れる
 
 [Releases](https://github.com/Kz1wg/mdtohtml/releases) から、使っている OS 向けの zip をダウンロードして展開します。
 
 | OS | ファイル |
 |---|---|
-| Windows | `mdtohtml-x86_64-pc-windows-msvc.zip` |
-| Mac（Apple Silicon） | `mdtohtml-aarch64-apple-darwin.zip` |
+| Windows（x64） | `mdtohtml-x86_64-pc-windows-msvc.zip` |
+| Windows（Arm） | `mdtohtml-aarch64-pc-windows-msvc.zip` |
+| Mac（Apple Silicon / M チップ） | `mdtohtml-aarch64-apple-darwin.zip` |
 | Mac（Intel） | `mdtohtml-x86_64-apple-darwin.zip` |
-| Linux | `mdtohtml-x86_64-unknown-linux-gnu.zip` |
+| Linux（x64） | `mdtohtml-x86_64-unknown-linux-gnu.zip` |
+| Linux（Arm） | `mdtohtml-aarch64-unknown-linux-gnu.zip` |
 
 展開した `mdtohtml`（Windows では `mdtohtml.exe`）を、PATH の通ったフォルダに置いてください。
 

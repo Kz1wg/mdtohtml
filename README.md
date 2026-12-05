@@ -24,16 +24,43 @@ It is built on these principles:
 
 ## Installation
 
-### Prebuilt binaries (no Rust needed)
+### One-line install (recommended)
+
+**macOS / Linux** (in a terminal)
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Kz1wg/mdtohtml/master/install.sh | sh
+```
+
+**Windows** (in PowerShell)
+
+```powershell
+irm https://raw.githubusercontent.com/Kz1wg/mdtohtml/master/install.ps1 | iex
+```
+
+- Downloads the latest release for your OS and CPU from [Releases](https://github.com/Kz1wg/mdtohtml/releases)
+- Verifies the SHA256 of the download and refuses to install a corrupted or tampered file
+- Installs to `~/.local/bin` on macOS / Linux and `%LOCALAPPDATA%\Programs\mdtohtml` on Windows, without administrator rights
+  - On Windows, the folder is added to your user PATH automatically and works in new terminals
+  - On macOS / Linux, if `~/.local/bin` is not on your PATH, the installer tells you how to add it
+- Run the same command again to update to the latest version
+- Use environment variables to choose the version (`MDTOHTML_VERSION=v0.4.0`) or the folder (`MDTOHTML_INSTALL_DIR`)
+
+To uninstall, delete `mdtohtml` (`mdtohtml.exe` on Windows) from that folder.
+On Windows, you can also remove the folder from your user PATH in the environment variable settings.
+
+### Install a prebuilt binary manually
 
 Download the zip for your OS from [Releases](https://github.com/Kz1wg/mdtohtml/releases) and extract it.
 
 | OS | File |
 |---|---|
-| Windows | `mdtohtml-x86_64-pc-windows-msvc.zip` |
-| macOS (Apple Silicon) | `mdtohtml-aarch64-apple-darwin.zip` |
+| Windows (x64) | `mdtohtml-x86_64-pc-windows-msvc.zip` |
+| Windows (Arm) | `mdtohtml-aarch64-pc-windows-msvc.zip` |
+| macOS (Apple Silicon / M-series) | `mdtohtml-aarch64-apple-darwin.zip` |
 | macOS (Intel) | `mdtohtml-x86_64-apple-darwin.zip` |
-| Linux | `mdtohtml-x86_64-unknown-linux-gnu.zip` |
+| Linux (x64) | `mdtohtml-x86_64-unknown-linux-gnu.zip` |
+| Linux (Arm) | `mdtohtml-aarch64-unknown-linux-gnu.zip` |
 
 Put the extracted `mdtohtml` (`mdtohtml.exe` on Windows) in a folder on your PATH.
 

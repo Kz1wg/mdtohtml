@@ -1,0 +1,88 @@
+# mdtohtml installer for Windows
+#
+#   irm https://raw.githubusercontent.com/Kz1wg/mdtohtml/master/install.ps1 | iex
+#
+# Downloads the executable from GitHub Releases, verifies its SHA256,
+# puts it in %LOCALAPPDATA%\Programs\mdtohtml and adds that folder to the user PATH.
+# No administrator rights are needed.
+#
+# Environment variables:
+#   MDTOHTML_VERSION      version to install (e.g. v0.4.0). Default: latest
+#   MDTOHTML_INSTALL_DIR  install folder. Default: %LOCALAPPDATA%\Programs\mdtohtml
+#   MDTOHTML_BASE_URL     download location (for testing or mirrors). Default: GitHub Releases
+#
+# This file is ASCII only, so that Windows PowerShell 5.1 reads it correctly
+# whatever the system code page is.
+
+& {
+    $ErrorActionPreference = 'Stop'
+    $ProgressPreference = 'SilentlyContinue'   # the progress bar makes downloads very slow on Windows PowerShell 5.1
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+
+    $repo = 'Kz1wg/mdtohtml'
+    $version = if ($env:MDTOHTML_VERSION) { $env:MDTOHTML_VERSION } else { 'latest' }
+    $installDir = if ($env:MDTOHTML_INSTALL_DIR) { $env:MDTOHTML_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'Programs\mdtohtml' }
+
+    if ($env:MDTOHTML_BASE_URL) {
+        $base = $env:MDTOHTML_BASE_URL
+    } elseif ($version -eq 'latest') {
+        $base = "https://github.com/$repo/releases/latest/download"
+    } else {
+        $base = "https://github.com/$repo/releases/download/$version"
+    }
+
+    # Pick the ARM64 build on ARM64 Windows. The environment variables can report x64 when
+    # this PowerShell runs under emulation, so also ask WMI about the CPU (Architecture 12 = ARM64).
+    $isArm64 = ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') -or ($env:PROCESSOR_ARCHITEW6432 -eq 'ARM64')
+    if (-not $isArm64) {
+        try {
+            $cpu = Get-CimInstance -ClassName Win32_Processor -ErrorAction Stop | Select-Object -First 1
+            $isArm64 = $cpu.Architecture -eq 12
+        } catch { }
+    }
+    $target = if ($isArm64) { 'aarch64-pc-windows-msvc' } else { 'x86_64-pc-windows-msvc' }
+    $archive = "mdtohtml-$target.zip"
+    $tmp = Join-Path ([IO.Path]::GetTempPath()) ("mdtohtml-" + [Guid]::NewGuid())
+    New-Item -ItemType Directory -Path $tmp | Out-Null
+
+    try {
+        # -- download and verify --
+        Write-Host "Downloading $archive ($version)"
+        Invoke-WebRequest -UseBasicParsing -Uri "$base/$archive" -OutFile (Join-Path $tmp $archive)
+        Invoke-WebRequest -UseBasicParsing -Uri "$base/SHA256SUMS.txt" -OutFile (Join-Path $tmp 'SHA256SUMS.txt')
+
+        $expected = $null
+        foreach ($line in Get-Content (Join-Path $tmp 'SHA256SUMS.txt')) {
+            $parts = $line -split '\s+', 2
+            if ($parts.Count -eq 2 -and $parts[1].TrimStart('*') -eq $archive) { $expected = $parts[0] }
+        }
+        if (-not $expected) { throw "$archive is not listed in SHA256SUMS.txt" }
+        $actual = (Get-FileHash -Algorithm SHA256 (Join-Path $tmp $archive)).Hash
+        if ($actual -ne $expected) {
+            throw 'SHA256 mismatch. The download is corrupted or has been tampered with.'
+        }
+
+        # -- install --
+        Expand-Archive -Path (Join-Path $tmp $archive) -DestinationPath $tmp -Force
+        New-Item -ItemType Directory -Path $installDir -Force | Out-Null
+        $exe = Join-Path $installDir 'mdtohtml.exe'
+        Copy-Item (Join-Path $tmp "mdtohtml-$target\mdtohtml.exe") $exe -Force
+        Unblock-File $exe
+
+        # -- add to the user PATH --
+        $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+        $entries = @($userPath -split ';' | Where-Object { $_ })
+        if ($entries -notcontains $installDir) {
+            [Environment]::SetEnvironmentVariable('Path', (($entries + $installDir) -join ';'), 'User')
+            Write-Host "Added to PATH: $installDir (takes effect in new terminals)"
+        }
+        if (($env:Path -split ';') -notcontains $installDir) { $env:Path = "$env:Path;$installDir" }
+
+        Write-Host "Installed: $exe"
+        & $exe --version
+        Write-Host ''
+        Write-Host 'Usage: mdtohtml --help'
+    } finally {
+        Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
+    }
+}

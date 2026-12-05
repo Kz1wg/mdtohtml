@@ -1,0 +1,97 @@
+#!/bin/sh
+# mdtohtml のインストーラ（macOS / Linux）
+#
+#   curl -fsSL https://raw.githubusercontent.com/Kz1wg/mdtohtml/master/install.sh | sh
+#
+# GitHub Releases から OS に合った実行ファイルをダウンロードし、SHA256 を照合してから
+# ~/.local/bin に置く。管理者権限は使わない。
+#
+# 環境変数で変えられること:
+#   MDTOHTML_VERSION      入れるバージョン（例: v0.4.0）。既定は最新版
+#   MDTOHTML_INSTALL_DIR  置き場所。既定は ~/.local/bin
+#   MDTOHTML_BASE_URL     ダウンロード元（テスト・ミラー用）。既定は GitHub Releases
+set -eu
+
+REPO="Kz1wg/mdtohtml"
+VERSION="${MDTOHTML_VERSION:-latest}"
+INSTALL_DIR="${MDTOHTML_INSTALL_DIR:-$HOME/.local/bin}"
+
+err() {
+    echo "エラー: $*" >&2
+    exit 1
+}
+
+need() {
+    command -v "$1" >/dev/null 2>&1 || err "$1 が見つかりません。インストールしてから再実行してください"
+}
+
+# ── 対象の判定 ──────────────────────────────────────────────
+os="$(uname -s)"
+arch="$(uname -m)"
+# Apple Silicon（M チップ）の Mac で、Rosetta 経由のターミナルから実行すると x86_64 と報告される。
+# その場合も Apple Silicon 版を入れる
+if [ "$os/$arch" = "Darwin/x86_64" ] && [ "$(sysctl -n sysctl.proc_translated 2>/dev/null || echo 0)" = "1" ]; then
+    arch="arm64"
+fi
+case "$os/$arch" in
+    Darwin/arm64 | Darwin/aarch64) target="aarch64-apple-darwin" ;;
+    Darwin/x86_64)                 target="x86_64-apple-darwin" ;;
+    Linux/x86_64 | Linux/amd64)    target="x86_64-unknown-linux-gnu" ;;
+    Linux/aarch64 | Linux/arm64)   target="aarch64-unknown-linux-gnu" ;;
+    *) err "この環境（$os / ${arch}）向けの実行ファイルはありません。ソースからビルドしてください: cargo install --git https://github.com/$REPO" ;;
+esac
+
+if [ -n "${MDTOHTML_BASE_URL:-}" ]; then
+    base="$MDTOHTML_BASE_URL"
+elif [ "$VERSION" = "latest" ]; then
+    base="https://github.com/$REPO/releases/latest/download"
+else
+    base="https://github.com/$REPO/releases/download/$VERSION"
+fi
+
+need curl
+need tar
+if command -v sha256sum >/dev/null 2>&1; then
+    sha256() { sha256sum "$1" | cut -d ' ' -f 1; }
+elif command -v shasum >/dev/null 2>&1; then
+    sha256() { shasum -a 256 "$1" | cut -d ' ' -f 1; }
+else
+    err "sha256sum または shasum が見つかりません"
+fi
+
+archive="mdtohtml-$target.tar.gz"
+tmp="$(mktemp -d "${TMPDIR:-/tmp}/mdtohtml.XXXXXX")"
+cleanup() { rm -rf "$tmp"; }
+trap cleanup EXIT
+trap 'exit 130' INT TERM
+
+# ── ダウンロードと照合 ──────────────────────────────────────
+echo "ダウンロードしています: ${archive}（${VERSION}）"
+curl -fsSL "$base/$archive" -o "$tmp/$archive" || err "ダウンロードに失敗しました: $base/$archive"
+curl -fsSL "$base/SHA256SUMS.txt" -o "$tmp/SHA256SUMS.txt" || err "チェックサムのダウンロードに失敗しました: $base/SHA256SUMS.txt"
+
+expected="$(awk -v f="$archive" '$2 == f || $2 == "*" f { print $1 }' "$tmp/SHA256SUMS.txt")"
+[ -n "$expected" ] || err "SHA256SUMS.txt に $archive がありません"
+actual="$(sha256 "$tmp/$archive")"
+[ "$expected" = "$actual" ] || err "SHA256 が一致しません。ダウンロードしたファイルが壊れているか、改ざんされている可能性があります"
+
+# ── 配置 ────────────────────────────────────────────────────
+tar -xzf "$tmp/$archive" -C "$tmp"
+mkdir -p "$INSTALL_DIR"
+cp "$tmp/mdtohtml-$target/mdtohtml" "$INSTALL_DIR/mdtohtml.tmp"
+chmod 755 "$INSTALL_DIR/mdtohtml.tmp"
+mv -f "$INSTALL_DIR/mdtohtml.tmp" "$INSTALL_DIR/mdtohtml"
+
+echo "インストールしました: $INSTALL_DIR/mdtohtml"
+"$INSTALL_DIR/mdtohtml" --version || true
+
+case ":$PATH:" in
+    *":$INSTALL_DIR:"*) ;;
+    *)
+        echo
+        echo "$INSTALL_DIR が PATH に入っていません。シェルの設定ファイル（~/.zshrc、~/.bashrc など）に次の行を追加してください:"
+        echo "  export PATH=\"$INSTALL_DIR:\$PATH\""
+        ;;
+esac
+echo
+echo "使い方: mdtohtml --help"
