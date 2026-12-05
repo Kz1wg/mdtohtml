@@ -14,44 +14,139 @@ use std::path::{Path, PathBuf};
 
 type MyResult<T> = Result<T, Box<dyn std::error::Error>>;
 
+// ── コマンドライン ──────────────────────────────────────────────────────────
+// --help は人だけでなく AI エージェントも読む。目的・使用例・出力先・注意点を
+// --help だけで把握できるようにし、-h は要約にとどめる。
+// （各オプションの doc comment は、1 段落目が -h 用、全体が --help 用）
+
+/// ヘルプの並び（clap 既定の英語の見出しを日本語にする）
+const HELP_TEMPLATE: &str = "\
+{about-with-newline}
+使い方: {usage}
+
+{all-args}{after-help}";
+
+const ABOUT: &str = "Markdown を、人が読みやすい単体の HTML に変換する";
+
+const LONG_ABOUT: &str = "\
+開発プロジェクトの Markdown（仕様書・設計メモ・決定事項・README など）を、
+人が読みやすく、内容を的確に把握できる単体の HTML に変換する。
+CSS は HTML に埋め込むので、生成したファイルはブラウザで開くだけで表示できる。";
+
+const AFTER_HELP: &str = "使用例・出力先・注意点は --help で表示する";
+
+const AFTER_LONG_HELP: &str = "\
+使用例:
+  mdtohtml spec.md                  spec.md と同じフォルダに spec.html を生成する
+  mdtohtml --toc docs/*.md          複数のファイルを、目次付きでまとめて変換する
+  mdtohtml -r --toc index.md        index.md と、そこからリンクしている Markdown をまとめて変換する
+  mdtohtml -e --offline report.md   画像・数式・図を埋め込み、1 ファイルで完結する HTML にする
+
+出力:
+  - HTML は元の Markdown と同じフォルダに、拡張子を .html に変えた名前で書き出す
+    （同名のファイルがあれば上書きする）
+  - 生成したファイルは「生成しました: <パス>」の形で標準出力に表示する
+  - 変換できる拡張子は .md / .markdown / .mdown
+
+対応する記法:
+  GFM の表・取り消し線・タスクリスト、コードのシンタックスハイライト、
+  数式（$...$ / $$...$$）、図（```mermaid のコードブロック）、
+  見出しの id の自動付与（GitHub と同じ規則。## 見出し {#id} で手動指定）
+
+外部への通信:
+  数式・図を含む文書だけ、表示用の KaTeX・Mermaid を CDN（jsDelivr）から読み込む
+  （バージョン固定・SRI 付き）。ネットにつながらない環境で見るとき、社外に渡すとき、
+  外部への通信を避けたいときは --offline を付ける。
+
+終了コード:
+  0  すべてのファイルを変換できた
+  1  変換できなかったファイルがある（理由は標準エラー出力に表示する）
+  2  引数の指定が正しくない
+
+注意:
+  Markdown に書いた HTML（<script> を含む）はそのまま出力する。
+  他人から受け取った Markdown は、内容を確認してから変換する。";
+
 #[derive(Parser)]
-#[command(author, version, about = "Markdown を見やすい単体 HTML に変換するツール", long_about = None)]
+#[command(
+    version,
+    about = ABOUT,
+    long_about = LONG_ABOUT,
+    after_help = AFTER_HELP,
+    after_long_help = AFTER_LONG_HELP,
+    help_template = HELP_TEMPLATE,
+    override_usage = "mdtohtml [オプション] <FILE>...",
+    disable_help_flag = true,
+    disable_version_flag = true,
+)]
 struct Cli {
-    /// 変換対象のMarkdownファイルパス（複数指定可）
-    #[arg(required = true)]
+    /// 変換する Markdown ファイル（複数指定可）
+    #[arg(required = true, value_name = "FILE", help_heading = "引数")]
     filename: Vec<PathBuf>,
 
-    /// ローカル画像を base64 で HTML に埋め込み、HTML 1ファイルで共有できるようにする
-    #[arg(short, long)]
-    embed_images: bool,
-
-    /// 本文の最大幅。数値のみなら px として扱う（例: 1000, 1000px, 90%, 60em）
-    #[arg(long, default_value = "800px", value_parser = parse_width)]
-    width: String,
-
-    /// テーブルが本文幅の何倍まで広がれるか（1.0〜3.0）。超える分はテーブル内で横スクロール
-    #[arg(long, default_value_t = 1.2, value_parser = parse_table_scale)]
-    table_scale: f64,
-
-    /// Markdown ファイル(.md/.markdown/.mdown)へのリンクを .html に書き換える（外部 URL は対象外、リンク先が無ければ警告）
-    #[arg(short = 'l', long)]
-    md_links: bool,
-
-    /// リンク先の Markdown も辿って一括変換する（-l を含む）。辿るのは指定ファイルのフォルダ以下のみ
-    #[arg(short, long)]
-    recursive: bool,
-
-    /// 追加の CSS ファイル。既定の CSS の後に読み込むので、:root の色変数などを上書きできる（複数指定可）
-    #[arg(long, value_name = "FILE")]
-    css: Vec<PathBuf>,
-
-    /// ## と ### の見出しから目次を作る。画面の左に余白があれば左側に固定表示する
-    #[arg(long)]
+    // ── 出力の内容 ──
+    /// ## と ### の見出しから目次を作る
+    ///
+    /// 最初の # 見出しの直後に入れる。画面の左に余白があれば左側に固定し、今読んでいる節を強調する。狭い画面と印刷では本文の上に表示する。
+    #[arg(long, help_heading = "出力の内容")]
     toc: bool,
 
-    /// 数式表示用の KaTeX と図表示用の Mermaid を CDN から読み込まず HTML に埋め込み、外部に通信しない HTML にする
-    #[arg(long)]
+    /// ローカル画像を HTML に埋め込む
+    ///
+    /// base64 で埋め込み、HTML 1 ファイルで共有できるようにする。URL で指定した画像は埋め込まない。
+    #[arg(short, long, help_heading = "出力の内容")]
+    embed_images: bool,
+
+    /// 数式・図の表示に使う KaTeX・Mermaid を埋め込み、外部に通信しない HTML にする
+    ///
+    /// 既定では CDN から読み込む。埋め込むのは数式・図を含む文書だけで、その HTML は大きくなる（数式は約 650KB、図は約 5.8MB 増える）。-e と一緒に使うと、完全に 1 ファイルで完結する。
+    #[arg(long, help_heading = "出力の内容")]
     offline: bool,
+
+    // ── リンク ──
+    /// Markdown へのリンクを .html へのリンクに書き換える
+    ///
+    /// 対象は .md / .markdown / .mdown へのリンク。外部 URL・ページ内リンク（#...）は書き換えない。リンク先が無いときは警告し、.md のまま残す。
+    #[arg(short = 'l', long, help_heading = "リンク")]
+    md_links: bool,
+
+    /// リンク先の Markdown もたどって一括変換する（-l を含む）
+    ///
+    /// たどるのは、最初に指定したファイルのフォルダ以下だけ。同じファイルは 1 回だけ変換し、一度に変換するのは最大 30 ファイルまで。
+    #[arg(short, long, help_heading = "リンク")]
+    recursive: bool,
+
+    // ── 見た目 ──
+    /// 本文の最大幅（既定: 800px。例: 1000, 90%, 60em）
+    ///
+    /// 数値だけなら px として扱う。使える単位: px, %, em, rem, vw, ch
+    #[arg(long, default_value = "800px", hide_default_value = true, value_parser = parse_width, help_heading = "見た目")]
+    width: String,
+
+    /// 表が本文幅の何倍まで広がれるか（既定: 1.2。1.0〜3.0）
+    ///
+    /// 内容が多い表だけが広がる。上限を超える分は、表の中で横スクロールする。
+    #[arg(long, default_value_t = 1.2, hide_default_value = true, value_parser = parse_table_scale, value_name = "RATIO", help_heading = "見た目")]
+    table_scale: f64,
+
+    /// 追加の CSS ファイルを読み込む（複数指定可）
+    ///
+    /// 既定の CSS の後に読み込むので、:root { --color-heading: #00395c; } のように色の変数だけを書いて上書きできる。後に指定したファイルが優先される。
+    #[arg(long, value_name = "FILE", help_heading = "見た目")]
+    css: Vec<PathBuf>,
+
+    // ── その他 ──
+    /// ヘルプの要約を表示する
+    #[arg(short = 'h', action = clap::ArgAction::HelpShort, help_heading = "その他")]
+    help_short: Option<bool>,
+
+    /// 使用例・出力先・注意点を含む詳しいヘルプを表示する
+    #[arg(long = "help", action = clap::ArgAction::HelpLong, help_heading = "その他")]
+    help_long: Option<bool>,
+
+    /// バージョンを表示する
+    #[arg(short = 'V', long, action = clap::ArgAction::Version, help_heading = "その他")]
+    version: Option<bool>,
 }
 
 /// 変換時のオプション
@@ -119,25 +214,30 @@ fn main() -> MyResult<()> {
     }
 
     let mut conv = Converter::new(&opts, cli.recursive);
-    let count = conv.process(&cli.filename);
+    let (count, failed) = conv.process(&cli.filename);
     if cli.recursive {
         println!("{count} ファイル変換しました");
+    }
+    if failed > 0 {
+        eprintln!("{failed} ファイルを変換できませんでした");
+        std::process::exit(1);
     }
     Ok(())
 }
 
-/// 1ファイルを変換し、文書内のローカル Markdown リンク先（存在するもの）を返す
-fn convert_one(target: &Path, opts: &ConvertOptions) -> Vec<PathBuf> {
+/// 1ファイルを変換し、文書内のローカル Markdown リンク先（存在するもの）を返す。
+/// 変換できなかったときは理由を標準エラー出力に表示して None を返す
+fn convert_one(target: &Path, opts: &ConvertOptions) -> Option<Vec<PathBuf>> {
     if !target.is_file() {
         eprintln!("スキップ: {} はファイルではありません", target.display());
-        return Vec::new();
+        return None;
     }
     match target.extension().and_then(|e| e.to_str()) {
         Some("md" | "markdown" | "mdown") => match convert_md(target, opts) {
-            Ok(links) => links,
+            Ok(links) => Some(links),
             Err(e) => {
                 eprintln!("変換エラー [{}]: {}", target.display(), e);
-                Vec::new()
+                None
             }
         },
         _ => {
@@ -145,7 +245,7 @@ fn convert_one(target: &Path, opts: &ConvertOptions) -> Vec<PathBuf> {
                 "{} は無効です。md / markdown / mdown の拡張子を持つファイルを指定してください",
                 target.display()
             );
-            Vec::new()
+            None
         }
     }
 }
@@ -182,8 +282,8 @@ impl<'a> Converter<'a> {
     }
 
     /// starts を変換し、--recursive ならリンク先の未変換ファイルも辿って変換する。
-    /// 変換したファイル数を返す
-    fn process(&mut self, starts: &[PathBuf]) -> usize {
+    /// (変換したファイル数, 変換できなかったファイル数) を返す
+    fn process(&mut self, starts: &[PathBuf]) -> (usize, usize) {
         let mut queue: VecDeque<PathBuf> = VecDeque::new();
         let mut queued_now: HashSet<PathBuf> = HashSet::new();
         for s in starts {
@@ -196,8 +296,12 @@ impl<'a> Converter<'a> {
         }
 
         let mut count = 0;
+        let mut failed = 0;
         while let Some(path) = queue.pop_front() {
-            let links = convert_one(&path, self.opts);
+            let Some(links) = convert_one(&path, self.opts) else {
+                failed += 1;
+                continue;
+            };
             count += 1;
             if !self.recursive {
                 continue;
@@ -223,7 +327,7 @@ impl<'a> Converter<'a> {
                 queue.push_back(c);
             }
         }
-        count
+        (count, failed)
     }
 
 }

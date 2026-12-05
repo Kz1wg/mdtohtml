@@ -2,10 +2,25 @@
 
 English | [日本語](README.ja.md)
 
-A command-line tool that converts Markdown into clean, readable HTML.
+A command-line tool that turns the Markdown in your development projects into HTML that is easy for people to read.
 The CSS is embedded in the output, so each generated file can be opened directly in a browser.
 
 > Messages and `--help` output are in Japanese.
+
+## Philosophy
+
+Development projects are full of Markdown: specifications, design notes, decisions, and work logs.
+When you develop together with AI, there are even more of them.
+Markdown is easy to write, but long documents and documents with large tables or diagrams can be hard to read as is.
+
+mdtohtml turns that Markdown into **HTML that people can read easily and understand accurately**.
+It is built on these principles:
+
+- **Readability comes first**: tables widen to fit their content, short columns do not wrap, a table of contents gives an overview, and math and diagrams are rendered
+- **One self-contained file**: open it in a browser and read. No server and no configuration file. With `-e` and `--offline`, images, math, and diagrams all fit into a single shareable file
+- **One command is enough**: the defaults already produce readable HTML. Add options only when you need them
+- **Easy to use for both people and AI**: `mdtohtml --help` covers the purpose, examples, output location, exit codes, and caveats. An AI agent can use the tool just by reading `--help`
+- **Safety first**: the only external resources are what documents with math or diagrams need in order to render. Versions are pinned and protected with SRI (tamper detection), and you can also produce HTML that makes no external requests
 
 ## Installation
 
@@ -53,16 +68,23 @@ Supported extensions are `.md`, `.markdown`, and `.mdown`.
 
 | Option | Description |
 |---|---|
+| `--toc` | Add a table of contents built from `##` and `###` headings |
 | `-e`, `--embed-images` | Embed local images into the HTML as base64 |
-| `--width <WIDTH>` | Maximum width of the body text (default `800px`). A plain number is treated as px; values such as `90%` or `60em` also work |
-| `--table-scale <RATIO>` | How far tables may extend beyond the body width (default `1.2`, range 1.0–3.0) |
+| `--offline` | Embed KaTeX (used for math) and Mermaid (used for diagrams) in the HTML so the file makes no external requests |
 | `-l`, `--md-links` | Rewrite links to Markdown files so they point to the `.html` files |
 | `-r`, `--recursive` | Also convert the Markdown files that are linked to (implies `-l`) |
+| `--width <WIDTH>` | Maximum width of the body text (default `800px`). A plain number is treated as px; values such as `90%` or `60em` also work |
+| `--table-scale <RATIO>` | How far tables may extend beyond the body width (default `1.2`, range 1.0–3.0) |
 | `--css <FILE>` | Load an extra CSS file to override colors and other styles (can be repeated) |
-| `--toc` | Add a table of contents built from `##` and `###` headings |
-| `--offline` | Embed KaTeX (used for math) and Mermaid (used for diagrams) in the HTML so the file makes no external requests |
-| `-h`, `--help` | Show help |
+| `-h` | Show a short summary of the help |
+| `--help` | Show the full help, including examples, output location, exit codes, and caveats |
 | `-V`, `--version` | Show version |
+
+### Using it from an AI agent
+
+- `mdtohtml --help` explains everything (`-h` shows only a summary)
+- Each generated file is printed to standard output as `生成しました: <path>` ("generated: <path>")
+- Exit codes: `0` = every file was converted, `1` = some files could not be converted (reasons go to standard error), `2` = invalid arguments
 
 ## Supported Markdown
 
