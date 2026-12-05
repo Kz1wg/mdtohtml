@@ -61,20 +61,13 @@ pub fn highlight_code(code: &str, lang: &str) -> String {
             Ok(ranges) => {
                 match styled_line_to_highlighted_html(&ranges[..], IncludeBackground::No) {
                     Ok(line_html) => html.push_str(&line_html),
-                    Err(_) => html.push_str(&escape_html(line)),
+                    Err(_) => html.push_str(&crate::escape_html(line)),
                 }
             }
-            Err(_) => html.push_str(&escape_html(line)),
+            Err(_) => html.push_str(&crate::escape_html(line)),
         }
     }
 
     html.push_str("</code></pre>");
     html
-}
-
-fn escape_html(s: &str) -> String {
-    s.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
 }

@@ -41,6 +41,7 @@ mdtohtml README.md                  # generates README.html
 mdtohtml a.md b.md docs/*.md        # convert several files at once
 mdtohtml -r index.md                # also convert the Markdown files it links to
 mdtohtml -e report.md               # embed images so the HTML is a single shareable file
+mdtohtml -e --offline report.md     # a fully self-contained HTML file with no external requests
 ```
 
 The HTML file is written next to the source file, with the extension changed to `.html`.
@@ -57,6 +58,7 @@ Supported extensions are `.md`, `.markdown`, and `.mdown`.
 | `-l`, `--md-links` | Rewrite links to Markdown files so they point to the `.html` files |
 | `-r`, `--recursive` | Also convert the Markdown files that are linked to (implies `-l`) |
 | `--css <FILE>` | Load an extra CSS file to override colors and other styles (can be repeated) |
+| `--offline` | Embed KaTeX (used for math) in the HTML so the file makes no external requests |
 | `-h`, `--help` | Show help |
 | `-V`, `--version` | Show version |
 
@@ -94,8 +96,12 @@ With `-r`, the linked Markdown files are converted too.
 
 ## Notes
 
-- **Math**: KaTeX is loaded from a CDN, so math is shown as plain text when the file is opened offline. KaTeX is only loaded for documents that contain math
+- **Math**: KaTeX is loaded from a CDN (jsDelivr), only for documents that contain math
+  - The version is pinned and SRI (tamper detection) is used, so a modified file on the CDN will not run
+  - Without a network connection, math is shown as plain TeX
+  - Use `--offline` when working offline, sharing files outside your organization, or avoiding external requests. KaTeX (JS, CSS, and fonts) is then embedded in the HTML, so math works anywhere and nothing is fetched from external servers. Those files become about 650 KB larger
 - **Embedding images (`-e`)**: only local images are embedded. Images referenced by URL are not
+- **HTML inside Markdown**: HTML written in the Markdown (including `<script>`) is passed through unchanged. The tool assumes the Markdown was written by you or someone you trust. Check Markdown from other people before converting and opening it
 
 ## Customizing the look
 

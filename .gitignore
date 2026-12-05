@@ -6,3 +6,7 @@
 *.md
 *.png
 !README*.md
+
+# 同梱の KaTeX（assets/katex/README.md と katex.min.css は追跡する）
+!/assets/katex/*.css
+!/assets/katex/*.md

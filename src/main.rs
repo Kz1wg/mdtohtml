@@ -1,4 +1,5 @@
 mod highlight;
+mod katex;
 mod mycss;
 
 use clap::Parser;
@@ -41,6 +42,10 @@ struct Cli {
     /// 追加の CSS ファイル。既定の CSS の後に読み込むので、:root の色変数などを上書きできる（複数指定可）
     #[arg(long, value_name = "FILE")]
     css: Vec<PathBuf>,
+
+    /// 数式表示用の KaTeX を CDN から読み込まず HTML に埋め込み、外部に通信しない HTML にする
+    #[arg(long)]
+    offline: bool,
 }
 
 /// 変換時のオプション
@@ -53,6 +58,8 @@ struct ConvertOptions {
     scope: Option<Vec<PathBuf>>,
     /// --css で指定した追加 CSS ファイル
     extra_css: Vec<PathBuf>,
+    /// --offline: 外部（CDN）から読み込まず、必要なものを HTML に埋め込む
+    offline: bool,
 }
 
 /// --table-scale の値を検証する
@@ -92,6 +99,7 @@ fn main() -> MyResult<()> {
         md_links: cli.md_links || cli.recursive,
         scope: cli.recursive.then(|| scope_roots(&cli.filename)),
         extra_css: cli.css,
+        offline: cli.offline,
     };
 
     for css in &opts.extra_css {
@@ -240,8 +248,17 @@ fn in_scope(canonical: &Path, roots: &[PathBuf]) -> bool {
 
 // ── Markdown レンダラー ──────────────────────────────────────────────────────
 
-/// Markdown を HTML に変換する。戻り値は (HTML, 数式を含むか, 存在するローカル Markdown リンク先)
-fn render_markdown(md: &str, base_dir: &Path, opts: &ConvertOptions) -> (String, bool, Vec<PathBuf>) {
+/// render_markdown の結果
+struct Rendered {
+    html: String,
+    /// 数式を含むか（KaTeX を埋め込むか）
+    has_math: bool,
+    /// 存在するローカル Markdown リンク先
+    links: Vec<PathBuf>,
+}
+
+/// Markdown を HTML に変換する
+fn render_markdown(md: &str, base_dir: &Path, opts: &ConvertOptions) -> Rendered {
     let mut popts = pulldown_cmark::Options::empty();
     popts.insert(pulldown_cmark::Options::ENABLE_TABLES);
     popts.insert(pulldown_cmark::Options::ENABLE_SMART_PUNCTUATION);
@@ -268,7 +285,7 @@ fn render_markdown(md: &str, base_dir: &Path, opts: &ConvertOptions) -> (String,
 
     let mut html_out = String::new();
     push_html(&mut html_out, events.into_iter());
-    (html_out, has_math, links)
+    Rendered { html: html_out, has_math, links }
 }
 
 /// コードブロックをハイライト済み HTML に置き換え、テーブルをラッパーで囲み、見出しに id を付ける
@@ -580,21 +597,23 @@ fn base64_encode(data: &[u8]) -> String {
     out
 }
 
-// ── ファイル変換 ─────────────────────────────────────────────────────────────
+/// HTML のテキスト・属性値として安全な形にする
+fn escape_html(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            _ => out.push(c),
+        }
+    }
+    out
+}
 
-/// 数式を KaTeX で描画するためのタグ（数式を含む文書にだけ挿入する）
-const KATEX_HEAD: &str = r#"<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
-<script>
-document.addEventListener("DOMContentLoaded", function () {
-  document.querySelectorAll(".math").forEach(function (el) {
-    katex.render(el.textContent, el, {
-      displayMode: el.classList.contains("math-display"),
-      throwOnError: false
-    });
-  });
-});
-</script>"#;
+// ── ファイル変換 ─────────────────────────────────────────────────────────────
 
 fn convert_md(target: &Path, opts: &ConvertOptions) -> MyResult<Vec<PathBuf>> {
     let mut mdcss = mycss::gen_mdcss(&opts.width, opts.table_scale);
@@ -617,7 +636,7 @@ fn convert_md(target: &Path, opts: &ConvertOptions) -> MyResult<Vec<PathBuf>> {
         .unwrap_or_else(|| "document".to_owned());
 
     let base_dir = target.parent().unwrap_or_else(|| Path::new("."));
-    let (body_html, has_math, links) = render_markdown(&markdownstr, base_dir, opts);
+    let rendered = render_markdown(&markdownstr, base_dir, opts);
 
     let markup = html! {
         (DOCTYPE)
@@ -627,17 +646,17 @@ fn convert_md(target: &Path, opts: &ConvertOptions) -> MyResult<Vec<PathBuf>> {
                 meta name="viewport" content="width=device-width, initial-scale=1";
                 title { (filetitle) }
                 style { (PreEscaped(mdcss)) }
-                @if has_math { (PreEscaped(KATEX_HEAD)) }
+                @if rendered.has_math { (PreEscaped(katex::head(opts.offline))) }
             }
             body {
-                (PreEscaped(body_html))
+                (PreEscaped(rendered.html))
             }
         }
     };
 
     fs::write(&out_path, markup.into_string())?;
     println!("生成しました: {}", out_path.display());
-    Ok(links)
+    Ok(rendered.links)
 }
 
 #[cfg(test)]
