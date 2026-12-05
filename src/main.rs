@@ -1,5 +1,6 @@
 mod highlight;
 mod katex;
+mod mermaid;
 mod mycss;
 mod toc;
 
@@ -48,7 +49,7 @@ struct Cli {
     #[arg(long)]
     toc: bool,
 
-    /// 数式表示用の KaTeX を CDN から読み込まず HTML に埋め込み、外部に通信しない HTML にする
+    /// 数式表示用の KaTeX と図表示用の Mermaid を CDN から読み込まず HTML に埋め込み、外部に通信しない HTML にする
     #[arg(long)]
     offline: bool,
 }
@@ -263,6 +264,8 @@ struct Rendered {
     has_math: bool,
     /// 目次を入れたか（目次用スクリプトを入れるか）
     has_toc: bool,
+    /// Mermaid の図を含むか（Mermaid を読み込むか）
+    has_mermaid: bool,
     /// 存在するローカル Markdown リンク先
     links: Vec<PathBuf>,
 }
@@ -282,6 +285,9 @@ fn render_markdown(md: &str, base_dir: &Path, opts: &ConvertOptions) -> Rendered
     let has_math = raw_events
         .iter()
         .any(|e| matches!(e, Event::InlineMath(_) | Event::DisplayMath(_)));
+    let has_mermaid = raw_events.iter().any(|e| {
+        matches!(e, Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(lang))) if mermaid::is_mermaid(lang))
+    });
 
     let mut events = transform_events(raw_events);
     let has_toc = opts.toc && toc::insert_toc(&mut events);
@@ -296,7 +302,7 @@ fn render_markdown(md: &str, base_dir: &Path, opts: &ConvertOptions) -> Rendered
 
     let mut html_out = String::new();
     push_html(&mut html_out, events.into_iter());
-    Rendered { html: html_out, has_math, has_toc, links }
+    Rendered { html: html_out, has_math, has_toc, has_mermaid, links }
 }
 
 /// コードブロックをハイライト済み HTML に置き換え、テーブルをラッパーで囲み、見出しに id を付ける
@@ -328,7 +334,12 @@ fn transform_events(events: Vec<Event>) -> Vec<Event> {
                         _ => {}
                     }
                 }
-                out.push(Event::Html(highlight::highlight_code(&code, &lang).into()));
+                let html = if mermaid::is_mermaid(&lang) {
+                    mermaid::block_html(&code) // 図はハイライトせず、Mermaid に描画させる
+                } else {
+                    highlight::highlight_code(&code, &lang)
+                };
+                out.push(Event::Html(html.into()));
             }
             // テーブル: ラッパーで囲み、短い列は折り返し禁止にする
             Event::Start(Tag::Table(aligns)) => {
@@ -658,6 +669,7 @@ fn convert_md(target: &Path, opts: &ConvertOptions) -> MyResult<Vec<PathBuf>> {
                 title { (filetitle) }
                 style { (PreEscaped(mdcss)) }
                 @if rendered.has_math { (PreEscaped(katex::head(opts.offline))) }
+                @if rendered.has_mermaid { (PreEscaped(mermaid::head(opts.offline))) }
             }
             body {
                 (PreEscaped(rendered.html))

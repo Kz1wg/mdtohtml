@@ -235,6 +235,29 @@ pre code {
 }
 
 /* =====================================================================
+   Mermaid の図
+   描画前（または Mermaid を読み込めなかったとき）はコードとして見せ、
+   描画後（data-processed が付く）は図を中央に置く
+   ===================================================================== */
+pre.mermaid {
+    background-color: #ffffff;
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+    padding: 16px;
+    font-family: Consolas, 'Cascadia Code', Monaco, monospace;
+    font-size: 0.9em;
+    line-height: 1.5;
+    white-space: pre;
+}
+pre.mermaid[data-processed] {
+    text-align: center;
+    font-family: inherit;
+    font-size: inherit;
+    line-height: normal;
+    white-space: normal;
+}
+
+/* =====================================================================
    目次（--toc）
    既定は本文の上に枠付きで表示。左に余白がある画面では、スクリプトが
    .toc-side を付けて左側に固定する（位置と幅もスクリプトが設定）

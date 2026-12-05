@@ -60,7 +60,7 @@ Supported extensions are `.md`, `.markdown`, and `.mdown`.
 | `-r`, `--recursive` | Also convert the Markdown files that are linked to (implies `-l`) |
 | `--css <FILE>` | Load an extra CSS file to override colors and other styles (can be repeated) |
 | `--toc` | Add a table of contents built from `##` and `###` headings |
-| `--offline` | Embed KaTeX (used for math) in the HTML so the file makes no external requests |
+| `--offline` | Embed KaTeX (used for math) and Mermaid (used for diagrams) in the HTML so the file makes no external requests |
 | `-h`, `--help` | Show help |
 | `-V`, `--version` | Show version |
 
@@ -69,6 +69,7 @@ Supported extensions are `.md`, `.markdown`, and `.mdown`.
 - Tables (GFM), strikethrough, and task lists (`- [x]`)
 - Syntax highlighting in code blocks (Rust, Python, JavaScript, Bash, and more)
 - Math: `$...$` (inline) and `$$...$$` (block), rendered with KaTeX
+- Diagrams: ` ```mermaid ` code blocks are drawn with [Mermaid](https://mermaid.js.org/) (flowcharts, sequence diagrams, state diagrams, ER diagrams, Gantt charts, and more)
 - Automatic heading ids, using the same rules as GitHub
   - Examples: `## Getting Started` → `#getting-started`, `## 設定方法` → `#設定方法`
   - Duplicate headings get `-1`, `-2`, and so on
@@ -105,6 +106,10 @@ With `-r`, the linked Markdown files are converted too.
   - The version is pinned and SRI (tamper detection) is used, so a modified file on the CDN will not run
   - Without a network connection, math is shown as plain TeX
   - Use `--offline` when working offline, sharing files outside your organization, or avoiding external requests. KaTeX (JS, CSS, and fonts) is then embedded in the HTML, so math works anywhere and nothing is fetched from external servers. Those files become about 650 KB larger
+- **Diagrams (Mermaid)**: Mermaid is loaded from a CDN (jsDelivr), only for documents that contain diagrams
+  - As with math, the version is pinned and SRI is used. Without a network connection, the diagram source is shown as is
+  - With `--offline`, Mermaid is embedded in the HTML, which makes those files about 5.8 MB larger
+  - Mermaid runs with its strictest security setting (`securityLevel: "strict"`), so HTML and click handlers in diagram labels do not run
 - **Embedding images (`-e`)**: only local images are embedded. Images referenced by URL are not
 - **HTML inside Markdown**: HTML written in the Markdown (including `<script>`) is passed through unchanged. The tool assumes the Markdown was written by you or someone you trust. Check Markdown from other people before converting and opening it
 
