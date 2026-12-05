@@ -124,6 +124,43 @@ Supported extensions are `.md`, `.markdown`, and `.mdown`.
   - Duplicate headings get `-1`, `-2`, and so on
   - To set an id yourself, write `## Heading {#custom-id}`
 
+### Math and diagram examples
+
+Here is how to write them and how they look. GitHub also renders them in this README.
+
+**Math**
+
+```markdown
+The solutions of the quadratic equation $ax^2 + bx + c = 0$ are:
+
+$$x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}$$
+```
+
+The solutions of the quadratic equation $ax^2 + bx + c = 0$ are:
+
+$$x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}$$
+
+**Diagrams (Mermaid)**
+
+````markdown
+```mermaid
+flowchart LR
+    A[spec.md] --> B[mdtohtml]
+    B -->|default| C[spec.html<br/>math and diagrams load from a CDN]
+    B -->|"--offline"| D[spec.html<br/>no external requests]
+```
+````
+
+```mermaid
+flowchart LR
+    A[spec.md] --> B[mdtohtml]
+    B -->|default| C[spec.html<br/>math and diagrams load from a CDN]
+    B -->|"--offline"| D[spec.html<br/>no external requests]
+```
+
+Besides flowcharts, every diagram type Mermaid supports works, including sequence diagrams, state diagrams, ER diagrams, and Gantt charts.
+See the [Mermaid documentation](https://mermaid.js.org/intro/) for the syntax.
+
 ## Display
 
 - **Tables**: a table with a lot of content extends beyond the body text, up to 1.2 times its width. Anything wider scrolls horizontally inside the table

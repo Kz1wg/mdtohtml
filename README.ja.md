@@ -122,6 +122,43 @@ HTML は、元の Markdown と同じフォルダに、拡張子を `.html` に�
   - 同じ見出しが重なったときは `-1`、`-2` を付ける
   - 手動で指定するときは `## 見出し {#custom-id}` と書く
 
+### 数式と図の例
+
+書き方と、その表示結果です。GitHub でも、この README の中で表示されます。
+
+**数式**
+
+```markdown
+二次方程式 $ax^2 + bx + c = 0$ の解は、次のとおりです。
+
+$$x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}$$
+```
+
+二次方程式 $ax^2 + bx + c = 0$ の解は、次のとおりです。
+
+$$x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}$$
+
+**図（Mermaid）**
+
+````markdown
+```mermaid
+flowchart LR
+    A[spec.md] --> B[mdtohtml]
+    B -->|既定| C[spec.html<br/>数式・図は CDN から読み込む]
+    B -->|"--offline"| D[spec.html<br/>外部に通信しない]
+```
+````
+
+```mermaid
+flowchart LR
+    A[spec.md] --> B[mdtohtml]
+    B -->|既定| C[spec.html<br/>数式・図は CDN から読み込む]
+    B -->|"--offline"| D[spec.html<br/>外部に通信しない]
+```
+
+フローチャートのほか、シーケンス図、状態遷移図、ER 図、ガントチャートなど、Mermaid が対応している図はすべて使えます。
+書き方は [Mermaid のドキュメント](https://mermaid.js.org/intro/)を参照してください。
+
 ## 表示の特徴
 
 - **テーブル**：内容が多いときだけ、本文幅の 1.2 倍まで左右に広がる。それ以上は表の中で横スクロールする
