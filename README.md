@@ -41,6 +41,7 @@ mdtohtml README.md                  # generates README.html
 mdtohtml a.md b.md docs/*.md        # convert several files at once
 mdtohtml -r index.md                # also convert the Markdown files it links to
 mdtohtml -e report.md               # embed images so the HTML is a single shareable file
+mdtohtml --toc spec.md              # add a table of contents
 mdtohtml -e --offline report.md     # a fully self-contained HTML file with no external requests
 ```
 
@@ -58,6 +59,7 @@ Supported extensions are `.md`, `.markdown`, and `.mdown`.
 | `-l`, `--md-links` | Rewrite links to Markdown files so they point to the `.html` files |
 | `-r`, `--recursive` | Also convert the Markdown files that are linked to (implies `-l`) |
 | `--css <FILE>` | Load an extra CSS file to override colors and other styles (can be repeated) |
+| `--toc` | Add a table of contents built from `##` and `###` headings |
 | `--offline` | Embed KaTeX (used for math) in the HTML so the file makes no external requests |
 | `-h`, `--help` | Show help |
 | `-V`, `--version` | Show version |
@@ -78,6 +80,9 @@ Supported extensions are `.md`, `.markdown`, and `.mdown`.
 - **Short columns**: columns that only hold short values, such as IDs or statuses, stay on one line instead of wrapping
 - **Heading links**: when a `#heading` link is followed, the target heading is briefly highlighted
 - **Printing**: colors such as checkbox fills are kept when printing
+- **Table of contents (`--toc`)**: a table of contents of the `##` and `###` headings is placed right after the first `#` heading
+  - When there is room to the left of the body text, it stays fixed on the left and highlights the section you are reading
+  - On narrow screens and when printing, it is shown in a box above the body text
 
 ## Link conversion (`-l` / `-r`)
 

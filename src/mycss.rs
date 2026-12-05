@@ -233,6 +233,62 @@ pre code {
     padding: 16px;   /* 上の pre code の余白を打ち消さないよう 16px を維持 */
     border-radius: 0;
 }
+
+/* =====================================================================
+   目次（--toc）
+   既定は本文の上に枠付きで表示。左に余白がある画面では、スクリプトが
+   .toc-side を付けて左側に固定する（位置と幅もスクリプトが設定）
+   ===================================================================== */
+nav.toc {
+    background: #ffffff;
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+    padding: 12px 16px;
+    margin: 16px 0 24px;
+    font-size: 0.9em;
+    line-height: 1.5;
+}
+nav.toc .toc-title {
+    font-weight: 600;
+    color: var(--color-heading);
+    margin-bottom: 6px;
+}
+nav.toc ul { list-style: none; margin: 0; padding-left: 0; }
+nav.toc ul ul { padding-left: 1em; }
+nav.toc a {
+    display: block;
+    padding: 3px 10px;
+    border-left: 2px solid var(--color-border);
+    color: var(--color-text-muted);
+}
+nav.toc a:hover { text-decoration: none; color: var(--color-link); }
+nav.toc a.active {
+    border-left-color: var(--color-link);
+    color: var(--color-link);
+    font-weight: 600;
+}
+nav.toc.toc-side {
+    position: fixed;
+    top: 24px;
+    max-height: calc(100vh - 48px);
+    overflow-y: auto;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    border: none;
+}
+/* 印刷では左に固定せず、本文の上の目次として出す */
+@media print {
+    nav.toc.toc-side {
+        position: static;
+        width: auto !important;
+        max-height: none;
+        padding: 12px 16px;
+        margin: 16px 0 24px;
+        border: 1px solid var(--color-border);
+    }
+    nav.toc a.active { color: var(--color-text-muted); border-left-color: var(--color-border); font-weight: normal; }
+}
 "#
     .replace("__CONTENT_WIDTH__", content_width)
     .replace("__TABLE_SCALE__", &table_scale.to_string())

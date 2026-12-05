@@ -1,6 +1,7 @@
 mod highlight;
 mod katex;
 mod mycss;
+mod toc;
 
 use clap::Parser;
 use maud::{html, PreEscaped, DOCTYPE};
@@ -43,6 +44,10 @@ struct Cli {
     #[arg(long, value_name = "FILE")]
     css: Vec<PathBuf>,
 
+    /// ## と ### の見出しから目次を作る。画面の左に余白があれば左側に固定表示する
+    #[arg(long)]
+    toc: bool,
+
     /// 数式表示用の KaTeX を CDN から読み込まず HTML に埋め込み、外部に通信しない HTML にする
     #[arg(long)]
     offline: bool,
@@ -58,6 +63,8 @@ struct ConvertOptions {
     scope: Option<Vec<PathBuf>>,
     /// --css で指定した追加 CSS ファイル
     extra_css: Vec<PathBuf>,
+    /// --toc: 目次を入れる
+    toc: bool,
     /// --offline: 外部（CDN）から読み込まず、必要なものを HTML に埋め込む
     offline: bool,
 }
@@ -99,6 +106,7 @@ fn main() -> MyResult<()> {
         md_links: cli.md_links || cli.recursive,
         scope: cli.recursive.then(|| scope_roots(&cli.filename)),
         extra_css: cli.css,
+        toc: cli.toc,
         offline: cli.offline,
     };
 
@@ -253,6 +261,8 @@ struct Rendered {
     html: String,
     /// 数式を含むか（KaTeX を埋め込むか）
     has_math: bool,
+    /// 目次を入れたか（目次用スクリプトを入れるか）
+    has_toc: bool,
     /// 存在するローカル Markdown リンク先
     links: Vec<PathBuf>,
 }
@@ -274,6 +284,7 @@ fn render_markdown(md: &str, base_dir: &Path, opts: &ConvertOptions) -> Rendered
         .any(|e| matches!(e, Event::InlineMath(_) | Event::DisplayMath(_)));
 
     let mut events = transform_events(raw_events);
+    let has_toc = opts.toc && toc::insert_toc(&mut events);
     if opts.embed_images {
         embed_images(&mut events, base_dir);
     }
@@ -285,7 +296,7 @@ fn render_markdown(md: &str, base_dir: &Path, opts: &ConvertOptions) -> Rendered
 
     let mut html_out = String::new();
     push_html(&mut html_out, events.into_iter());
-    Rendered { html: html_out, has_math, links }
+    Rendered { html: html_out, has_math, has_toc, links }
 }
 
 /// コードブロックをハイライト済み HTML に置き換え、テーブルをラッパーで囲み、見出しに id を付ける
@@ -650,6 +661,7 @@ fn convert_md(target: &Path, opts: &ConvertOptions) -> MyResult<Vec<PathBuf>> {
             }
             body {
                 (PreEscaped(rendered.html))
+                @if rendered.has_toc { (PreEscaped(toc::TOC_SCRIPT)) }
             }
         }
     };
