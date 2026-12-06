@@ -1,6 +1,7 @@
 mod highlight;
 mod i18n;
 mod katex;
+mod linebreak;
 mod mermaid;
 mod mycss;
 mod toc;
@@ -513,6 +514,7 @@ fn render_markdown(md: &str, base_dir: &Path, opts: &ConvertOptions) -> Rendered
     });
 
     let mut events = transform_events(raw_events);
+    linebreak::join_cjk_line_breaks(&mut events);
     let has_toc = opts.toc && toc::insert_toc(&mut events, tr!("目次", "Contents"));
     if opts.embed_images {
         embed_images(&mut events, base_dir);
