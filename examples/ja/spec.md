@@ -11,7 +11,7 @@ HTTPS の REST API です。`POST /login` 以外のリクエストには、`Auth
 | フィールド | 型 | 必須 | 説明 |
 |---|---|---|---|
 | `id` | UUID | はい | タスク ID（UUID v7。[概要](index.md#決定事項)の決定 D-1 を参照） |
-| `title` | string | はい | タイトル。100 文字以内。前後の空白を取り除いてから文字数を数える |
+| `title` | string | はい | タイトル。100 文字以内。前後の空白を取り除いてから文字数を数える[^title-length] |
 | `status` | enum | はい | `todo` / `doing` / `done` / `deleted`。変えられる組み合わせは[タスクの状態](design.md#タスクの状態)を参照 |
 | `assignee` | UUID | いいえ | 担当者。空なら、まだ誰も手を付けていない |
 | `due` | date | いいえ | 期限（`YYYY-MM-DD`）。期限切れのタスクを取り込めるよう、過去の日付も受け付ける |
@@ -75,8 +75,10 @@ curl -H "Authorization: Bearer $TOKEN" \
 
 | ステータス | コード | 返す場面 |
 |---|---|---|
-| 400 | `invalid_input` | 必須の項目が無い、または長すぎる |
+| 400 | `invalid_input` | 必須の項目が無い、または長すぎる[^title-length] |
 | 401 | `unauthorized` | JWT が無い、または期限切れ |
 | 403 | `forbidden` | 権限が無い（member が削除したタスクを戻そうとした、など） |
 | 404 | `not_found` | タスクが存在しない |
 | 409 | `invalid_transition` | 許されていない状態の変更 |
+
+[^title-length]: 文字数は、見た目の 1 文字を 1 と数えます。たとえば絵文字の 👍🏽 は、内部では 2 つの文字の組み合わせですが、1 文字と数えます。

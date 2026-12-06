@@ -11,7 +11,7 @@ A REST API over HTTPS. Every request except `POST /login` needs a JWT in the `Au
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `id` | UUID | yes | Task ID (UUID v7, see decision D-1 in the [overview](index.md#decisions)) |
-| `title` | string | yes | Title, up to 100 characters. Leading and trailing spaces are removed before the length check |
+| `title` | string | yes | Title, up to 100 characters. Leading and trailing spaces are removed before the length check[^title-length] |
 | `status` | enum | yes | `todo` / `doing` / `done` / `deleted`. See [task states](design.md#task-states) for the allowed changes |
 | `assignee` | UUID | no | The user who owns the task. Empty means nobody has picked it up yet |
 | `due` | date | no | Due date in `YYYY-MM-DD`. Past dates are allowed so that overdue tasks can be imported |
@@ -75,8 +75,10 @@ Every error has the same shape:
 
 | Status | Code | When |
 |---|---|---|
-| 400 | `invalid_input` | A field is missing or too long |
+| 400 | `invalid_input` | A field is missing or too long[^title-length] |
 | 401 | `unauthorized` | The JWT is missing or expired |
 | 403 | `forbidden` | The user may not do this (for example, a member restoring a task) |
 | 404 | `not_found` | The task does not exist |
 | 409 | `invalid_transition` | The status change is not allowed |
+
+[^title-length]: Length counts what a reader sees as one character. For example, the emoji 👍🏽 is made of two code points but counts as one character.

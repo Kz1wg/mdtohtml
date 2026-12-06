@@ -97,6 +97,10 @@ $$
 
 - $d$: days until the due date (overdue tasks use $d = 0$)
 - $a$: days since the task was created
-- $w_d = 0.8$, $w_a = 4$: weights, to be tuned after a month of real data (see [open issues](index.md#open-issues))
+- $w_d = 0.8$, $w_a = 4$: weights[^weights], to be tuned after a month of real data (see [open issues](index.md#open-issues))
 
 For example, a task due tomorrow ($d = 1$) created 7 days ago ($a = 7$) gets $P = 0.8 \cdot 50 + 4 \cdot 3 = 52$.
+
+[^weights]: 0.8 and 4 are first guesses. The due-date term peaks at 80 on the due date, and the age term reaches about 20 after 30 days ($4 \cdot \log_2 31 \approx 19.8$).
+
+    If the real data shows old tasks pushing ahead of tasks that are due soon, we will lower $w_a$.
