@@ -10,3 +10,6 @@
 # 同梱の KaTeX（assets/katex/README.md と katex.min.css は追跡する）
 !/assets/katex/*.css
 !/assets/katex/*.md
+
+# サンプル文書（GitHub Pages で公開する。変換後の HTML は CI で作るので追跡しない）
+!/examples/**/*.md
