@@ -57,10 +57,10 @@ fn collect_entries(events: &[Event<'_>]) -> Vec<Entry> {
                 }
             }
             Event::End(TagEnd::Heading(_)) => {
-                if let Some(e) = current.take() {
-                    if !e.label.trim().is_empty() {
-                        entries.push(e);
-                    }
+                if let Some(e) = current.take()
+                    && !e.label.trim().is_empty()
+                {
+                    entries.push(e);
                 }
             }
             _ => {}

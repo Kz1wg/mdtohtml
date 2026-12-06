@@ -45,11 +45,11 @@ pub fn parse(yaml: &str) -> Vec<(String, String)> {
             continue;
         }
         let indented = line.starts_with([' ', '\t']) || trimmed.starts_with("- ") || trimmed == "-";
-        if !indented {
-            if let Some((key, value)) = trimmed.split_once(':') {
-                entries.push((key.trim().to_string(), unquote(value.trim()).to_string()));
-                continue;
-            }
+        if !indented
+            && let Some((key, value)) = trimmed.split_once(':')
+        {
+            entries.push((key.trim().to_string(), unquote(value.trim()).to_string()));
+            continue;
         }
         if let Some((_, value)) = entries.last_mut() {
             let (item, sep) = match trimmed.strip_prefix("- ") {

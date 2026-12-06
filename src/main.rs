@@ -952,10 +952,10 @@ fn has_url_scheme(url: &str) -> bool {
 /// ローカル画像のパスを data URI に書き換える（読めない画像はそのまま残す）
 fn embed_images(events: &mut [Event], base_dir: &Path) {
     for ev in events.iter_mut() {
-        if let Event::Start(Tag::Image { dest_url, .. }) = ev {
-            if let Some(data_uri) = image_to_data_uri(dest_url, base_dir) {
-                *dest_url = CowStr::from(data_uri);
-            }
+        if let Event::Start(Tag::Image { dest_url, .. }) = ev
+            && let Some(data_uri) = image_to_data_uri(dest_url, base_dir)
+        {
+            *dest_url = CowStr::from(data_uri);
         }
     }
 }

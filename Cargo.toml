@@ -3,7 +3,9 @@
 # コマンド名は下の [[bin]] で mdtohtml のまま
 name = "mdtohtml-cli"
 version = "0.6.0"
-edition = "2021"
+edition = "2024"
+# 2024 edition は 1.85、if let をつなげる書き方（let chains）は 1.88 から使える
+rust-version = "1.88"
 authors = ["kazu.I"]
 description = "Turn project Markdown (specs, design notes, decision logs) into standalone HTML that is easy to read — tables, math, Mermaid diagrams, table of contents, and links between documents"
 license = "MIT"
