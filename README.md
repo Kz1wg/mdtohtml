@@ -5,7 +5,7 @@ English | [日本語](README.ja.md)
 A command-line tool that turns the Markdown in your development projects into HTML that is easy for people to read.
 The CSS is embedded in the output, so each generated file can be opened directly in a browser.
 
-> Messages and `--help` output are in Japanese.
+**See the [examples](https://kz1wg.github.io/mdtohtml/) for what the output looks like.** They are a set of linked specs and design notes, converted with a single `mdtohtml -r --toc index.md`.
 
 ## Philosophy
 
@@ -17,6 +17,7 @@ mdtohtml turns that Markdown into **HTML that people can read easily and underst
 It is built on these principles:
 
 - **Readability comes first**: tables widen to fit their content, short columns do not wrap, a table of contents gives an overview, and math and diagrams are rendered
+- **Keep documents connected**: development documents link to each other, from specs to design notes to decisions. With `-r`, you give one entry document and mdtohtml converts everything it links to and rewrites the links to `.html`. You can click through the documents in a browser, like a small documentation site ([more](#link-conversion--l---r))
 - **One self-contained file**: open it in a browser and read. No server and no configuration file. With `-e` and `--offline`, images, math, and diagrams all fit into a single shareable file
 - **One command is enough**: the defaults already produce readable HTML. Add options only when you need them
 - **Easy to use for both people and AI**: `mdtohtml --help` covers the purpose, examples, output location, exit codes, and caveats. An AI agent can use the tool just by reading `--help`
@@ -81,7 +82,7 @@ To try it without installing, run something like `cargo run -- test.markdown` in
 ```bash
 mdtohtml README.md                  # generates README.html
 mdtohtml a.md b.md docs/*.md        # convert several files at once
-mdtohtml -r index.md                # also convert the Markdown files it links to
+mdtohtml -r --toc docs/index.md     # convert index.md and every document it links to, ready to click through
 mdtohtml -e report.md               # embed images so the HTML is a single shareable file
 mdtohtml --toc spec.md              # add a table of contents
 mdtohtml -e --offline report.md     # a fully self-contained HTML file with no external requests
@@ -107,11 +108,30 @@ Supported extensions are `.md`, `.markdown`, and `.mdown`.
 | `--help` | Show the full help, including examples, output location, exit codes, and caveats |
 | `-V`, `--version` | Show version |
 
-### Using it from an AI agent
+### Language
+
+Messages and help are shown in English or Japanese.
+The language is taken from `MDTOHTML_LANG` (`en` / `ja`), then `LC_ALL` / `LC_MESSAGES` / `LANG`, then the OS language.
+The table of contents title (Contents / 目次) follows the same language.
+
+## Using it from an AI agent
 
 - `mdtohtml --help` explains everything (`-h` shows only a summary)
-- Each generated file is printed to standard output as `生成しました: <path>` ("generated: <path>")
+- Each generated file is printed to standard output as `Generated: <path>` (`生成しました: <path>` in Japanese)
+- Set `MDTOHTML_LANG=en` (or `ja`) to fix the output language
 - Exit codes: `0` = every file was converted, `1` = some files could not be converted (reasons go to standard error), `2` = invalid arguments
+
+### Example setup for AI agents
+
+Add something like this to `CLAUDE.md` (Claude Code) or `AGENTS.md` (read by many AI coding tools), and the agent will also produce HTML that people can read after it writes the documents:
+
+```markdown
+## Documentation
+
+- Write specs, design notes, and decisions as Markdown in docs/, and link to each document from docs/index.md
+- After writing or updating documents, run `mdtohtml -r --toc docs/index.md` to turn them into HTML
+- Run `mdtohtml --help` to see how to use mdtohtml
+```
 
 ## Supported Markdown
 
@@ -119,6 +139,7 @@ Supported extensions are `.md`, `.markdown`, and `.mdown`.
 - Syntax highlighting in code blocks (Rust, Python, JavaScript, Bash, and more)
 - Math: `$...$` (inline) and `$$...$$` (block), rendered with KaTeX
 - Diagrams: ` ```mermaid ` code blocks are drawn with [Mermaid](https://mermaid.js.org/) (flowcharts, sequence diagrams, state diagrams, ER diagrams, Gantt charts, and more)
+- Alerts: GitHub-style `> [!NOTE]`, `> [!TIP]`, `> [!IMPORTANT]`, `> [!WARNING]`, and `> [!CAUTION]` are shown in colored boxes
 - Automatic heading ids, using the same rules as GitHub
   - Examples: `## Getting Started` → `#getting-started`, `## 設定方法` → `#設定方法`
   - Duplicate headings get `-1`, `-2`, and so on
@@ -167,18 +188,39 @@ See the [Mermaid documentation](https://mermaid.js.org/intro/) for the syntax.
 - **Short columns**: columns that only hold short values, such as IDs or statuses, stay on one line instead of wrapping
 - **Heading links**: when a `#heading` link is followed, the target heading is briefly highlighted
 - **Printing**: colors such as checkbox fills are kept when printing
+- **Line breaks in Japanese and Chinese**: a line break inside a paragraph between Japanese or Chinese characters is removed, so no stray space appears between sentences (line breaks between English words are kept)
+- **Alerts**: `> [!NOTE]` and the others are shown in boxes with the same titles and colors as on GitHub
 - **Table of contents (`--toc`)**: a table of contents of the `##` and `###` headings is placed right after the first `#` heading
   - When there is room to the left of the body text, it stays fixed on the left and highlights the section you are reading
   - On narrow screens and when printing, it is shown in a box above the body text
 
 ## Link conversion (`-l` / `-r`)
 
+Development documents often link to each other:
+
+```text
+docs/
+├── index.md          entry point, links to every document
+├── spec.md           specification, links to design.md#authentication and others
+├── design.md         design notes
+└── decisions/
+    └── 2026-12-db.md a decision record
+```
+
+Run `mdtohtml -r --toc docs/index.md`, and every document reachable from `index.md` is converted, with the links between them rewritten to `.html`.
+Open the generated `docs/index.html` in a browser and click through the whole set. Zip the folder to hand it to someone as is.
+The [examples](https://kz1wg.github.io/mdtohtml/) were made this way.
+
+### `-l`: rewrite links
+
 With `-l`, a link such as `[Design](design.md#overview)` becomes `design.html#overview`.
 
 - External URLs, `mailto:`, in-page links (`#...`), and links to non-Markdown files are left unchanged
 - If the linked Markdown file does not exist, a warning is shown and the link keeps its `.md` extension
 
-With `-r`, the linked Markdown files are converted too.
+### `-r`: convert linked documents too
+
+With `-r`, the linked Markdown files are converted too (and `-l` is turned on).
 
 - Only files under the folder of the file you specified are followed
   - Links to files outside that folder are not converted and keep their `.md` extension
@@ -231,6 +273,7 @@ The main variables are listed below. All of them are in `:root { ... }` at the t
 | `--color-inline-code-*` | Inline code colors |
 | `--color-checkbox` | Color of checked checkboxes |
 | `--color-target-flash` | Highlight color for the heading a link jumps to |
+| `--color-alert-*` | Alert colors (`note` / `tip` / `important` / `warning` / `caution`) |
 
 ### Changing the default look
 
