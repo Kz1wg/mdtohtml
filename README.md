@@ -232,7 +232,7 @@ See the [Mermaid documentation](https://mermaid.js.org/intro/) for the syntax.
 - **Front matter**: shown as a small table above the body text, instead of turning into a horizontal rule and a large heading
 - **Page title**: the browser tab shows `title:` from the front matter, or the first `#` heading (the file name if neither exists)
 - **Table of contents (`--toc`)**: a table of contents of the `##` and `###` headings is placed right after the first `#` heading
-  - When there is room to the left of the body text, it stays fixed on the left and highlights the section you are reading
+  - When there is room to the left of the body text, it stays fixed on the left and highlights the section you are reading. It keeps clear of tables that extend beyond the body text
   - On narrow screens and when printing, it is shown in a box above the body text
 
 ## Link conversion (`-l` / `-r`)

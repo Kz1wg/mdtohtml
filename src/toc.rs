@@ -142,14 +142,19 @@ document.addEventListener("DOMContentLoaded", function () {
   var heads = links.map(function (a) {
     return document.getElementById(a.getAttribute("href").slice(1));
   });
-  var WIDTH = 230, GAP = 24, MIN_LEFT = 16;
-  // 本文の左に目次が入る余白があるときだけ、左側に固定する
+  var tables = Array.prototype.slice.call(document.querySelectorAll(".table-wrap"));
+  var WIDTH = 230, MIN_WIDTH = 180, GAP = 24, MIN_LEFT = 16;
+  // 本文の左に目次が入る余白があるときだけ、左側に固定する。
+  // 表は本文より左にはみ出すことがあるので、いちばん左まで出る表の左端を本文の端とみなす。
+  // 余白が少し足りないときは、目次の幅を MIN_WIDTH まで縮めて収める
   function layout() {
     var free = document.body.getBoundingClientRect().left;
-    var side = free >= WIDTH + GAP + MIN_LEFT;
+    tables.forEach(function (t) { free = Math.min(free, t.getBoundingClientRect().left); });
+    var width = Math.min(WIDTH, free - GAP - MIN_LEFT);
+    var side = width >= MIN_WIDTH;
     nav.classList.toggle("toc-side", side);
-    nav.style.left = side ? (free - WIDTH - GAP) + "px" : "";
-    nav.style.width = side ? WIDTH + "px" : "";
+    nav.style.left = side ? (free - width - GAP) + "px" : "";
+    nav.style.width = side ? width + "px" : "";
   }
   // 画面上部を過ぎた最後の見出しを「今読んでいる節」とする
   function highlight() {
@@ -161,6 +166,8 @@ document.addEventListener("DOMContentLoaded", function () {
   }
   window.addEventListener("resize", function () { layout(); highlight(); });
   window.addEventListener("scroll", highlight, { passive: true });
+  // 画像やフォントを読み込むと表の幅が変わることがあるので、読み込み後にも配置し直す
+  window.addEventListener("load", layout);
   layout();
   highlight();
 });
