@@ -40,6 +40,18 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Check version
+        # タグ（v0.5.1）と Cargo.toml の version（0.5.1）が違うと、mdtohtml --version が
+        # 別のバージョンを表示してしまう。ビルドする前に止める
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::タグ ($GITHUB_REF_NAME) と Cargo.toml の version ($version) が違います。Cargo.toml を直してからタグを付け直してください"
+            exit 1
+          fi
+
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
@@ -136,6 +148,7 @@ jobs:
         shell: bash
         run: |
           mdtohtml --version
+          mdtohtml --version | grep -qxF "mdtohtml ${MDTOHTML_VERSION#v}"
           printf '# Test\n\n## Section\n' > check.md
           mdtohtml --toc check.md
           grep -q 'nav class="toc"' check.html
