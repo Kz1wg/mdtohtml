@@ -7,6 +7,8 @@ The CSS is embedded in the output, so each generated file can be opened directly
 
 **See the [examples](https://kz1wg.github.io/mdtohtml/) for what the output looks like.** They are a set of linked specs and design notes, converted with a single `mdtohtml -r --toc index.md`.
 
+[![Output of mdtohtml: a table of contents fixed on the left, a note, and a table wider than the body text](docs/images/screenshot.png)](https://kz1wg.github.io/mdtohtml/en/index.html)
+
 ## Philosophy
 
 Development projects are full of Markdown: specifications, design notes, decisions, and work logs.

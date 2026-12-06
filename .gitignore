@@ -13,3 +13,6 @@
 
 # サンプル文書（GitHub Pages で公開する。変換後の HTML は CI で作るので追跡しない）
 !/examples/**/*.md
+
+# README のスクリーンショット
+!/docs/images/*.png
