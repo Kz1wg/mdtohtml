@@ -5,7 +5,7 @@ English | [日本語](README.ja.md)
 A command-line tool that turns the Markdown in your development projects into HTML that is easy for people to read.
 The CSS is embedded in the output, so each generated file can be opened directly in a browser.
 
-**See the [examples](https://kz1wg.github.io/mdtohtml/) for what the output looks like.** They are a set of linked specs and design notes, converted with a single `mdtohtml -r --toc index.md`.
+**See the [examples](https://kz1wg.github.io/mdtohtml/en/index.html) for what the output looks like.** They are a set of linked specs and design notes, converted with a single `mdtohtml -r --toc index.md`.
 
 [![Output of mdtohtml: a table of contents fixed on the left, a note, and a table wider than the body text](docs/images/screenshot.png)](https://kz1wg.github.io/mdtohtml/en/index.html)
 
@@ -220,7 +220,7 @@ docs/
 
 Run `mdtohtml -r --toc docs/index.md`, and every document reachable from `index.md` is converted, with the links between them rewritten to `.html`.
 Open the generated `docs/index.html` in a browser and click through the whole set. Zip the folder to hand it to someone as is.
-The [examples](https://kz1wg.github.io/mdtohtml/) were made this way.
+The [examples](https://kz1wg.github.io/mdtohtml/en/index.html) were made this way.
 
 ### `-l`: rewrite links
 

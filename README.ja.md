@@ -5,7 +5,7 @@
 開発プロジェクトの Markdown を、人が読みやすい HTML ファイルに変換するコマンドラインツールです。
 CSS は HTML の中に埋め込むので、生成されたファイル1つをブラウザで開くだけで表示できます。
 
-**実際の表示は[サンプル](https://kz1wg.github.io/mdtohtml/)で見られます。** 互いにリンクした仕様書・設計書を、`mdtohtml -r --toc index.md` の 1 コマンドで変換したものです。
+**実際の表示は[サンプル](https://kz1wg.github.io/mdtohtml/ja/index.html)で見られます。** 互いにリンクした仕様書・設計書を、`mdtohtml -r --toc index.md` の 1 コマンドで変換したものです。
 
 [![mdtohtml の出力例。左に固定された目次、Note の注記、本文より広く表示される表](docs/images/screenshot.png)](https://kz1wg.github.io/mdtohtml/en/index.html)
 
@@ -220,7 +220,7 @@ docs/
 
 `mdtohtml -r --toc docs/index.md` を実行すると、`index.md` からたどれる文書をすべて変換し、文書間のリンクも `.html` に書き換えます。
 生成された `docs/index.html` をブラウザで開けば、リンクをたどって全体を読めます。フォルダごと zip にすれば、そのまま人に渡せます。
-[サンプル](https://kz1wg.github.io/mdtohtml/)も、この方法で作っています。
+[サンプル](https://kz1wg.github.io/mdtohtml/ja/index.html)も、この方法で作っています。
 
 ### `-l`：リンクを書き換える
 
