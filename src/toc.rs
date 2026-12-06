@@ -16,14 +16,15 @@ struct Entry {
     label: String,
 }
 
-/// 目次を events に挿入する。目次に入れる見出しが無ければ何もしない。挿入したら true
-pub fn insert_toc(events: &mut Vec<Event<'_>>) -> bool {
+/// 目次を events に挿入する。title は目次の見出し（表示言語に合わせる）。
+/// 目次に入れる見出しが無ければ何もしない。挿入したら true
+pub fn insert_toc(events: &mut Vec<Event<'_>>, title: &str) -> bool {
     let entries = collect_entries(events);
     if entries.is_empty() {
         return false;
     }
     let pos = insert_position(events);
-    events.insert(pos, Event::Html(CowStr::from(render(&entries))));
+    events.insert(pos, Event::Html(CowStr::from(render(&entries, title))));
     true
 }
 
@@ -85,9 +86,10 @@ fn insert_position(events: &[Event<'_>]) -> usize {
 }
 
 /// 入れ子のリストにする（### の前に ## が無くても崩れないようにする）
-fn render(entries: &[Entry]) -> String {
-    let mut html = String::from(
-        "<nav class=\"toc\" aria-label=\"目次\"><div class=\"toc-title\">目次</div><ul>",
+fn render(entries: &[Entry], title: &str) -> String {
+    let title = crate::escape_html(title);
+    let mut html = format!(
+        "<nav class=\"toc\" aria-label=\"{title}\"><div class=\"toc-title\">{title}</div><ul>"
     );
     let mut depth = 0; // 0 = 一番外側の <ul>
     let mut li_open = false;
@@ -175,7 +177,7 @@ mod tests {
         popts.insert(pulldown_cmark::Options::ENABLE_MATH);
         let events: Vec<Event> = pulldown_cmark::Parser::new_ext(md, popts).collect();
         let mut events = crate::transform_events(events);
-        insert_toc(&mut events);
+        insert_toc(&mut events, "目次");
         let mut out = String::new();
         pulldown_cmark::html::push_html(&mut out, events.into_iter());
         out

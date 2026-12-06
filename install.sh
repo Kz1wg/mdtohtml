@@ -10,19 +10,35 @@
 #   MDTOHTML_VERSION      入れるバージョン（例: v0.4.0）。既定は最新版
 #   MDTOHTML_INSTALL_DIR  置き場所。既定は ~/.local/bin
 #   MDTOHTML_BASE_URL     ダウンロード元（テスト・ミラー用）。既定は GitHub Releases
+#
+# メッセージは MDTOHTML_LANG・LC_ALL・LC_MESSAGES・LANG が ja で始まれば日本語、それ以外は英語
 set -eu
 
 REPO="Kz1wg/mdtohtml"
 VERSION="${MDTOHTML_VERSION:-latest}"
 INSTALL_DIR="${MDTOHTML_INSTALL_DIR:-$HOME/.local/bin}"
 
+# ── 表示言語 ────────────────────────────────────────────────
+lang_tag="${MDTOHTML_LANG:-${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}}"
+case "$lang_tag" in
+    ja* | JA*) JA=1 ;;
+    *)         JA=0 ;;
+esac
+
+# msg "日本語" "English": 表示言語に合わせて 1 行出す
+msg() {
+    if [ "$JA" = 1 ]; then printf '%s\n' "$1"; else printf '%s\n' "$2"; fi
+}
+
+# err "日本語" "English": エラーを出して終了する
 err() {
-    echo "エラー: $*" >&2
+    if [ "$JA" = 1 ]; then printf 'エラー: %s\n' "$1" >&2; else printf 'Error: %s\n' "$2" >&2; fi
     exit 1
 }
 
 need() {
-    command -v "$1" >/dev/null 2>&1 || err "$1 が見つかりません。インストールしてから再実行してください"
+    command -v "$1" >/dev/null 2>&1 ||
+        err "$1 が見つかりません。インストールしてから再実行してください" "$1 not found. Install it and run this again"
 }
 
 # ── 対象の判定 ──────────────────────────────────────────────
@@ -38,7 +54,8 @@ case "$os/$arch" in
     Darwin/x86_64)                 target="x86_64-apple-darwin" ;;
     Linux/x86_64 | Linux/amd64)    target="x86_64-unknown-linux-gnu" ;;
     Linux/aarch64 | Linux/arm64)   target="aarch64-unknown-linux-gnu" ;;
-    *) err "この環境（$os / ${arch}）向けの実行ファイルはありません。ソースからビルドしてください: cargo install --git https://github.com/$REPO" ;;
+    *) err "この環境（$os / ${arch}）向けの実行ファイルはありません。ソースからビルドしてください: cargo install --git https://github.com/$REPO" \
+           "No prebuilt binary for this system ($os / $arch). Build from source: cargo install --git https://github.com/$REPO" ;;
 esac
 
 if [ -n "${MDTOHTML_BASE_URL:-}" ]; then
@@ -56,7 +73,7 @@ if command -v sha256sum >/dev/null 2>&1; then
 elif command -v shasum >/dev/null 2>&1; then
     sha256() { shasum -a 256 "$1" | cut -d ' ' -f 1; }
 else
-    err "sha256sum または shasum が見つかりません"
+    err "sha256sum または shasum が見つかりません" "sha256sum or shasum not found"
 fi
 
 archive="mdtohtml-$target.tar.gz"
@@ -66,14 +83,18 @@ trap cleanup EXIT
 trap 'exit 130' INT TERM
 
 # ── ダウンロードと照合 ──────────────────────────────────────
-echo "ダウンロードしています: ${archive}（${VERSION}）"
-curl -fsSL "$base/$archive" -o "$tmp/$archive" || err "ダウンロードに失敗しました: $base/$archive"
-curl -fsSL "$base/SHA256SUMS.txt" -o "$tmp/SHA256SUMS.txt" || err "チェックサムのダウンロードに失敗しました: $base/SHA256SUMS.txt"
+msg "ダウンロードしています: ${archive}（${VERSION}）" "Downloading $archive ($VERSION)"
+curl -fsSL "$base/$archive" -o "$tmp/$archive" ||
+    err "ダウンロードに失敗しました: $base/$archive" "Download failed: $base/$archive"
+curl -fsSL "$base/SHA256SUMS.txt" -o "$tmp/SHA256SUMS.txt" ||
+    err "チェックサムのダウンロードに失敗しました: $base/SHA256SUMS.txt" "Failed to download checksums: $base/SHA256SUMS.txt"
 
 expected="$(awk -v f="$archive" '$2 == f || $2 == "*" f { print $1 }' "$tmp/SHA256SUMS.txt")"
-[ -n "$expected" ] || err "SHA256SUMS.txt に $archive がありません"
+[ -n "$expected" ] || err "SHA256SUMS.txt に $archive がありません" "$archive is not listed in SHA256SUMS.txt"
 actual="$(sha256 "$tmp/$archive")"
-[ "$expected" = "$actual" ] || err "SHA256 が一致しません。ダウンロードしたファイルが壊れているか、改ざんされている可能性があります"
+[ "$expected" = "$actual" ] ||
+    err "SHA256 が一致しません。ダウンロードしたファイルが壊れているか、改ざんされている可能性があります" \
+        "SHA256 mismatch. The download is corrupted or has been tampered with"
 
 # ── 配置 ────────────────────────────────────────────────────
 tar -xzf "$tmp/$archive" -C "$tmp"
@@ -82,16 +103,17 @@ cp "$tmp/mdtohtml-$target/mdtohtml" "$INSTALL_DIR/mdtohtml.tmp"
 chmod 755 "$INSTALL_DIR/mdtohtml.tmp"
 mv -f "$INSTALL_DIR/mdtohtml.tmp" "$INSTALL_DIR/mdtohtml"
 
-echo "インストールしました: $INSTALL_DIR/mdtohtml"
+msg "インストールしました: $INSTALL_DIR/mdtohtml" "Installed: $INSTALL_DIR/mdtohtml"
 "$INSTALL_DIR/mdtohtml" --version || true
 
 case ":$PATH:" in
     *":$INSTALL_DIR:"*) ;;
     *)
         echo
-        echo "$INSTALL_DIR が PATH に入っていません。シェルの設定ファイル（~/.zshrc、~/.bashrc など）に次の行を追加してください:"
+        msg "$INSTALL_DIR が PATH に入っていません。シェルの設定ファイル（~/.zshrc、~/.bashrc など）に次の行を追加してください:" \
+            "$INSTALL_DIR is not on your PATH. Add this line to your shell profile (~/.zshrc, ~/.bashrc, ...):"
         echo "  export PATH=\"$INSTALL_DIR:\$PATH\""
         ;;
 esac
 echo
-echo "使い方: mdtohtml --help"
+msg "使い方: mdtohtml --help" "Usage: mdtohtml --help"

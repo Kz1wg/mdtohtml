@@ -1,10 +1,11 @@
 mod highlight;
+mod i18n;
 mod katex;
 mod mermaid;
 mod mycss;
 mod toc;
 
-use clap::Parser;
+use clap::{CommandFactory, FromArgMatches, Parser};
 use maud::{html, PreEscaped, DOCTYPE};
 use pulldown_cmark::{self, html::push_html, CodeBlockKind, CowStr, Event, Tag, TagEnd};
 use std::collections::{HashSet, VecDeque};
@@ -17,29 +18,29 @@ type MyResult<T> = Result<T, Box<dyn std::error::Error>>;
 // ── コマンドライン ──────────────────────────────────────────────────────────
 // --help は人だけでなく AI エージェントも読む。目的・使用例・出力先・注意点を
 // --help だけで把握できるようにし、-h は要約にとどめる。
-// （各オプションの doc comment は、1 段落目が -h 用、全体が --help 用）
+// ヘルプの文言は表示言語（i18n）に合わせて起動時に設定する（command() を参照）。
 
-/// ヘルプの並び（clap 既定の英語の見出しを日本語にする）
-const HELP_TEMPLATE: &str = "\
-{about-with-newline}
-使い方: {usage}
+const ABOUT_JA: &str = "Markdown を、人が読みやすい単体の HTML に変換する";
+const ABOUT_EN: &str = "Convert Markdown into standalone HTML that is easy for people to read";
 
-{all-args}{after-help}";
-
-const ABOUT: &str = "Markdown を、人が読みやすい単体の HTML に変換する";
-
-const LONG_ABOUT: &str = "\
+const LONG_ABOUT_JA: &str = "\
 開発プロジェクトの Markdown（仕様書・設計メモ・決定事項・README など）を、
 人が読みやすく、内容を的確に把握できる単体の HTML に変換する。
 CSS は HTML に埋め込むので、生成したファイルはブラウザで開くだけで表示できる。";
+const LONG_ABOUT_EN: &str = "\
+Converts the Markdown in a development project (specs, design notes, decisions, READMEs, ...)
+into standalone HTML that people can read easily and understand accurately.
+The CSS is embedded, so each generated file opens directly in a browser.";
 
-const AFTER_HELP: &str = "使用例・出力先・注意点は --help で表示する";
+const AFTER_HELP_JA: &str = "使用例・出力先・注意点は --help で表示する";
+const AFTER_HELP_EN: &str = "Run --help for examples, output location, and caveats";
 
-const AFTER_LONG_HELP: &str = "\
+const AFTER_LONG_HELP_JA: &str = "\
 使用例:
   mdtohtml spec.md                  spec.md と同じフォルダに spec.html を生成する
   mdtohtml --toc docs/*.md          複数のファイルを、目次付きでまとめて変換する
-  mdtohtml -r --toc index.md        index.md と、そこからリンクしている Markdown をまとめて変換する
+  mdtohtml -r --toc index.md        index.md と、そこからリンクしている Markdown をまとめて変換する。
+                                    文書間のリンクも .html に書き換わるので、ブラウザでたどって読める
   mdtohtml -e --offline report.md   画像・数式・図を埋め込み、1 ファイルで完結する HTML にする
 
 出力:
@@ -63,90 +64,180 @@ const AFTER_LONG_HELP: &str = "\
   1  変換できなかったファイルがある（理由は標準エラー出力に表示する）
   2  引数の指定が正しくない
 
+表示言語:
+  MDTOHTML_LANG（ja / en）、LC_ALL・LC_MESSAGES・LANG、OS の言語設定の順に見て、
+  日本語か英語で表示する。目次の見出し（目次 / Contents）も同じ言語になる。
+
 注意:
   Markdown に書いた HTML（<script> を含む）はそのまま出力する。
   他人から受け取った Markdown は、内容を確認してから変換する。";
 
+const AFTER_LONG_HELP_EN: &str = "\
+Examples:
+  mdtohtml spec.md                  Write spec.html next to spec.md
+  mdtohtml --toc docs/*.md          Convert several files, each with a table of contents
+  mdtohtml -r --toc index.md        Convert index.md and the Markdown files it links to.
+                                    Links between them are rewritten to .html, so you can
+                                    click through the documents in a browser
+  mdtohtml -e --offline report.md   Embed images, math, and diagrams into one self-contained file
+
+Output:
+  - Each HTML file is written next to its Markdown file, with the extension changed to .html
+    (an existing file with the same name is overwritten)
+  - Each generated file is printed to standard output as \"Generated: <path>\"
+  - Supported extensions: .md / .markdown / .mdown
+
+Supported syntax:
+  GFM tables, strikethrough, and task lists; syntax highlighting in code blocks;
+  math ($...$ / $$...$$); diagrams (```mermaid code blocks);
+  automatic heading ids (same rules as GitHub; set one yourself with ## Heading {#id})
+
+External requests:
+  Only documents that contain math or diagrams load KaTeX / Mermaid from a CDN (jsDelivr),
+  with pinned versions and SRI. Use --offline to view files without a network connection,
+  to share them outside your organization, or to avoid external requests.
+
+Exit codes:
+  0  every file was converted
+  1  some files could not be converted (reasons go to standard error)
+  2  invalid arguments
+
+Language:
+  Messages are shown in Japanese or English, based on MDTOHTML_LANG (ja / en),
+  LC_ALL / LC_MESSAGES / LANG, or the OS language, in that order.
+  The table of contents title (目次 / Contents) follows the same language.
+
+Caveat:
+  HTML written in the Markdown (including <script>) is passed through unchanged.
+  Check Markdown from other people before converting it.";
+
+/// オプションの定義（ヘルプの文言は command() で表示言語に合わせて付ける）
 #[derive(Parser)]
-#[command(
-    version,
-    about = ABOUT,
-    long_about = LONG_ABOUT,
-    after_help = AFTER_HELP,
-    after_long_help = AFTER_LONG_HELP,
-    help_template = HELP_TEMPLATE,
-    override_usage = "mdtohtml [オプション] <FILE>...",
-    disable_help_flag = true,
-    disable_version_flag = true,
-)]
+#[command(version, disable_help_flag = true, disable_version_flag = true)]
 struct Cli {
-    /// 変換する Markdown ファイル（複数指定可）
-    #[arg(required = true, value_name = "FILE", help_heading = "引数")]
+    #[arg(required = true, value_name = "FILE")]
     filename: Vec<PathBuf>,
 
     // ── 出力の内容 ──
-    /// ## と ### の見出しから目次を作る
-    ///
-    /// 最初の # 見出しの直後に入れる。画面の左に余白があれば左側に固定し、今読んでいる節を強調する。狭い画面と印刷では本文の上に表示する。
-    #[arg(long, help_heading = "出力の内容")]
+    #[arg(long)]
     toc: bool,
 
-    /// ローカル画像を HTML に埋め込む
-    ///
-    /// base64 で埋め込み、HTML 1 ファイルで共有できるようにする。URL で指定した画像は埋め込まない。
-    #[arg(short, long, help_heading = "出力の内容")]
+    #[arg(short, long)]
     embed_images: bool,
 
-    /// 数式・図の表示に使う KaTeX・Mermaid を埋め込み、外部に通信しない HTML にする
-    ///
-    /// 既定では CDN から読み込む。埋め込むのは数式・図を含む文書だけで、その HTML は大きくなる（数式は約 650KB、図は約 5.8MB 増える）。-e と一緒に使うと、完全に 1 ファイルで完結する。
-    #[arg(long, help_heading = "出力の内容")]
+    #[arg(long)]
     offline: bool,
 
     // ── リンク ──
-    /// Markdown へのリンクを .html へのリンクに書き換える
-    ///
-    /// 対象は .md / .markdown / .mdown へのリンク。外部 URL・ページ内リンク（#...）は書き換えない。リンク先が無いときは警告し、.md のまま残す。
-    #[arg(short = 'l', long, help_heading = "リンク")]
+    #[arg(short = 'l', long)]
     md_links: bool,
 
-    /// リンク先の Markdown もたどって一括変換する（-l を含む）
-    ///
-    /// たどるのは、最初に指定したファイルのフォルダ以下だけ。同じファイルは 1 回だけ変換し、一度に変換するのは最大 30 ファイルまで。
-    #[arg(short, long, help_heading = "リンク")]
+    #[arg(short, long)]
     recursive: bool,
 
     // ── 見た目 ──
-    /// 本文の最大幅（既定: 800px。例: 1000, 90%, 60em）
-    ///
-    /// 数値だけなら px として扱う。使える単位: px, %, em, rem, vw, ch
-    #[arg(long, default_value = "800px", hide_default_value = true, value_parser = parse_width, help_heading = "見た目")]
+    #[arg(long, default_value = "800px", hide_default_value = true, value_parser = parse_width)]
     width: String,
 
-    /// 表が本文幅の何倍まで広がれるか（既定: 1.2。1.0〜3.0）
-    ///
-    /// 内容が多い表だけが広がる。上限を超える分は、表の中で横スクロールする。
-    #[arg(long, default_value_t = 1.2, hide_default_value = true, value_parser = parse_table_scale, value_name = "RATIO", help_heading = "見た目")]
+    #[arg(long, default_value_t = 1.2, hide_default_value = true, value_parser = parse_table_scale, value_name = "RATIO")]
     table_scale: f64,
 
-    /// 追加の CSS ファイルを読み込む（複数指定可）
-    ///
-    /// 既定の CSS の後に読み込むので、:root { --color-heading: #00395c; } のように色の変数だけを書いて上書きできる。後に指定したファイルが優先される。
-    #[arg(long, value_name = "FILE", help_heading = "見た目")]
+    #[arg(long, value_name = "FILE")]
     css: Vec<PathBuf>,
 
     // ── その他 ──
-    /// ヘルプの要約を表示する
-    #[arg(short = 'h', action = clap::ArgAction::HelpShort, help_heading = "その他")]
+    #[arg(short = 'h', action = clap::ArgAction::HelpShort)]
     help_short: Option<bool>,
 
-    /// 使用例・出力先・注意点を含む詳しいヘルプを表示する
-    #[arg(long = "help", action = clap::ArgAction::HelpLong, help_heading = "その他")]
+    #[arg(long = "help", action = clap::ArgAction::HelpLong)]
     help_long: Option<bool>,
 
-    /// バージョンを表示する
-    #[arg(short = 'V', long, action = clap::ArgAction::Version, help_heading = "その他")]
+    #[arg(short = 'V', long, action = clap::ArgAction::Version)]
     version: Option<bool>,
+}
+
+/// オプションごとの (id, 見出し, -h 用の説明, --help 用の追加説明)
+fn arg_helps() -> Vec<(&'static str, &'static str, &'static str, Option<&'static str>)> {
+    let output = tr!("出力の内容", "Output");
+    let links = tr!("リンク", "Links");
+    let look = tr!("見た目", "Appearance");
+    let other = tr!("その他", "Other");
+    vec![
+        ("filename", tr!("引数", "Arguments"),
+            tr!("変換する Markdown ファイル（複数指定可）", "Markdown files to convert (one or more)"),
+            None),
+        ("toc", output,
+            tr!("## と ### の見出しから目次を作る", "Add a table of contents built from ## and ### headings"),
+            Some(tr!(
+                "最初の # 見出しの直後に入れる。画面の左に余白があれば左側に固定し、今読んでいる節を強調する。狭い画面と印刷では本文の上に表示する。",
+                "Placed right after the first # heading. When there is room on the left, it stays fixed there and highlights the section you are reading. On narrow screens and when printing, it is shown above the body text."))),
+        ("embed_images", output,
+            tr!("ローカル画像を HTML に埋め込む", "Embed local images into the HTML"),
+            Some(tr!(
+                "base64 で埋め込み、HTML 1 ファイルで共有できるようにする。URL で指定した画像は埋め込まない。",
+                "Images are embedded as base64, so the HTML file can be shared on its own. Images referenced by URL are not embedded."))),
+        ("offline", output,
+            tr!("数式・図の表示に使う KaTeX・Mermaid を埋め込み、外部に通信しない HTML にする",
+                "Embed KaTeX and Mermaid (used for math and diagrams) so the HTML makes no external requests"),
+            Some(tr!(
+                "既定では CDN から読み込む。埋め込むのは数式・図を含む文書だけで、その HTML は大きくなる（数式は約 650KB、図は約 5.8MB 増える）。-e と一緒に使うと、完全に 1 ファイルで完結する。",
+                "By default they are loaded from a CDN. Only documents with math or diagrams are affected, and those files get larger (about 650 KB for math and 5.8 MB for diagrams). Together with -e, the file is fully self-contained."))),
+        ("md_links", links,
+            tr!("Markdown へのリンクを .html へのリンクに書き換える", "Rewrite links to Markdown files so they point to the .html files"),
+            Some(tr!(
+                "対象は .md / .markdown / .mdown へのリンク。外部 URL・ページ内リンク（#...）は書き換えない。リンク先が無いときは警告し、.md のまま残す。",
+                "Applies to links to .md / .markdown / .mdown files. External URLs and in-page links (#...) are left unchanged. If the linked file does not exist, a warning is shown and the link keeps its .md extension."))),
+        ("recursive", links,
+            tr!("リンク先の Markdown もたどって一括変換する（-l を含む）", "Also convert the Markdown files that are linked to (implies -l)"),
+            Some(tr!(
+                "互いにリンクした文書を、ブラウザでリンクをたどって読める HTML 一式にする。たどるのは、最初に指定したファイルのフォルダ以下だけ。同じファイルは 1 回だけ変換し、一度に変換するのは最大 30 ファイルまで。",
+                "Turns a set of linked documents into HTML pages you can click through in a browser. Only files under the folder of the file you specified are followed. Each file is converted once, up to 30 files per run."))),
+        ("width", look,
+            tr!("本文の最大幅（既定: 800px。例: 1000, 90%, 60em）", "Maximum width of the body text (default: 800px; e.g. 1000, 90%, 60em)"),
+            Some(tr!(
+                "数値だけなら px として扱う。使える単位: px, %, em, rem, vw, ch",
+                "A plain number is treated as px. Units: px, %, em, rem, vw, ch"))),
+        ("table_scale", look,
+            tr!("表が本文幅の何倍まで広がれるか（既定: 1.2。1.0〜3.0）", "How far tables may widen relative to the body text (default: 1.2; 1.0-3.0)"),
+            Some(tr!(
+                "内容が多い表だけが広がる。上限を超える分は、表の中で横スクロールする。",
+                "Only tables with a lot of content widen. Anything beyond the limit scrolls horizontally inside the table."))),
+        ("css", look,
+            tr!("追加の CSS ファイルを読み込む（複数指定可）", "Load an extra CSS file (can be repeated)"),
+            Some(tr!(
+                "既定の CSS の後に読み込むので、:root { --color-heading: #00395c; } のように色の変数だけを書いて上書きできる。後に指定したファイルが優先される。",
+                "It is loaded after the built-in CSS, so you can override just the color variables, for example :root { --color-heading: #00395c; }. Later files take precedence."))),
+        ("help_short", other, tr!("ヘルプの要約を表示する", "Show a short summary of the help"), None),
+        ("help_long", other,
+            tr!("使用例・出力先・注意点を含む詳しいヘルプを表示する", "Show the full help, including examples, output location, and caveats"),
+            None),
+        ("version", other, tr!("バージョンを表示する", "Show version"), None),
+    ]
+}
+
+/// コマンドの定義に、表示言語に合わせたヘルプを付ける
+fn command() -> clap::Command {
+    let mut cmd = Cli::command()
+        .about(tr!(ABOUT_JA, ABOUT_EN))
+        .long_about(tr!(LONG_ABOUT_JA, LONG_ABOUT_EN))
+        .after_help(tr!(AFTER_HELP_JA, AFTER_HELP_EN))
+        .after_long_help(tr!(AFTER_LONG_HELP_JA, AFTER_LONG_HELP_EN))
+        // clap 既定の英語の見出し（Usage: など）を表示言語に合わせる
+        .help_template(tr!(
+            "{about-with-newline}\n使い方: {usage}\n\n{all-args}{after-help}",
+            "{about-with-newline}\nUsage: {usage}\n\n{all-args}{after-help}"
+        ))
+        .override_usage(tr!("mdtohtml [オプション] <FILE>...", "mdtohtml [OPTIONS] <FILE>..."));
+    for (id, heading, help, long) in arg_helps() {
+        cmd = cmd.mut_arg(id, |a| {
+            let a = a.help_heading(heading).help(help);
+            match long {
+                Some(extra) => a.long_help(format!("{help}\n\n{extra}")),
+                None => a,
+            }
+        });
+    }
+    cmd
 }
 
 /// 変換時のオプション
@@ -169,7 +260,10 @@ struct ConvertOptions {
 fn parse_table_scale(s: &str) -> Result<f64, String> {
     match s.trim().parse::<f64>() {
         Ok(v) if (1.0..=3.0).contains(&v) => Ok(v),
-        _ => Err(format!("1.0〜3.0 の数値を指定してください: {s}")),
+        _ => Err(tr!(
+            format!("1.0〜3.0 の数値を指定してください: {s}"),
+            format!("must be a number from 1.0 to 3.0: {s}")
+        )),
     }
 }
 
@@ -186,14 +280,15 @@ fn parse_width(s: &str) -> Result<String, String> {
     if num_end > 0 && matches!(unit, "px" | "%" | "em" | "rem" | "vw" | "ch") {
         Ok(s.to_string())
     } else {
-        Err(format!(
-            "不正な幅指定です: {s}（例: 1000, 1000px, 90%, 60em）"
+        Err(tr!(
+            format!("不正な幅指定です: {s}（例: 1000, 1000px, 90%, 60em）"),
+            format!("invalid width: {s} (e.g. 1000, 1000px, 90%, 60em)")
         ))
     }
 }
 
 fn main() -> MyResult<()> {
-    let cli = Cli::parse();
+    let cli = Cli::from_arg_matches(&command().get_matches()).unwrap_or_else(|e| e.exit());
     let opts = ConvertOptions {
         embed_images: cli.embed_images,
         width: cli.width,
@@ -208,7 +303,10 @@ fn main() -> MyResult<()> {
 
     for css in &opts.extra_css {
         if !css.is_file() {
-            eprintln!("CSS ファイルが見つかりません: {}", css.display());
+            eprintln!("{}", tr!(
+                format!("CSS ファイルが見つかりません: {}", css.display()),
+                format!("CSS file not found: {}", css.display())
+            ));
             std::process::exit(1);
         }
     }
@@ -216,10 +314,13 @@ fn main() -> MyResult<()> {
     let mut conv = Converter::new(&opts, cli.recursive);
     let (count, failed) = conv.process(&cli.filename);
     if cli.recursive {
-        println!("{count} ファイル変換しました");
+        println!("{}", tr!(format!("{count} ファイル変換しました"), format!("Converted {count} {}", if count == 1 { "file" } else { "files" })));
     }
     if failed > 0 {
-        eprintln!("{failed} ファイルを変換できませんでした");
+        eprintln!("{}", tr!(
+            format!("{failed} ファイルを変換できませんでした"),
+            format!("Failed to convert {failed} {}", if failed == 1 { "file" } else { "files" })
+        ));
         std::process::exit(1);
     }
     Ok(())
@@ -229,22 +330,34 @@ fn main() -> MyResult<()> {
 /// 変換できなかったときは理由を標準エラー出力に表示して None を返す
 fn convert_one(target: &Path, opts: &ConvertOptions) -> Option<Vec<PathBuf>> {
     if !target.is_file() {
-        eprintln!("スキップ: {} はファイルではありません", target.display());
+        eprintln!("{}", tr!(
+            format!("スキップ: {} はファイルではありません", target.display()),
+            format!("Skipped: {} is not a file", target.display())
+        ));
         return None;
     }
     match target.extension().and_then(|e| e.to_str()) {
         Some("md" | "markdown" | "mdown") => match convert_md(target, opts) {
             Ok(links) => Some(links),
             Err(e) => {
-                eprintln!("変換エラー [{}]: {}", target.display(), e);
+                eprintln!("{}", tr!(
+                    format!("変換エラー [{}]: {}", target.display(), e),
+                    format!("Conversion error [{}]: {}", target.display(), e)
+                ));
                 None
             }
         },
         _ => {
-            eprintln!(
-                "{} は無効です。md / markdown / mdown の拡張子を持つファイルを指定してください",
-                target.display()
-            );
+            eprintln!("{}", tr!(
+                format!(
+                    "{} は無効です。md / markdown / mdown の拡張子を持つファイルを指定してください",
+                    target.display()
+                ),
+                format!(
+                    "{} is not supported. Specify a file with the .md, .markdown, or .mdown extension",
+                    target.display()
+                )
+            ));
             None
         }
     }
@@ -316,10 +429,16 @@ impl<'a> Converter<'a> {
                 }
                 if self.known.len() >= MAX_RECURSIVE_FILES {
                     if self.notified.insert(c.clone()) {
-                        eprintln!(
-                            "上限 {MAX_RECURSIVE_FILES} ファイルに達したため変換しません（このファイルへのリンクは切れます）: {}",
-                            c.display()
-                        );
+                        eprintln!("{}", tr!(
+                            format!(
+                                "上限 {MAX_RECURSIVE_FILES} ファイルに達したため変換しません（このファイルへのリンクは切れます）: {}",
+                                c.display()
+                            ),
+                            format!(
+                                "Not converted because the limit of {MAX_RECURSIVE_FILES} files was reached (links to this file will be broken): {}",
+                                c.display()
+                            )
+                        ));
                     }
                     continue;
                 }
@@ -394,7 +513,7 @@ fn render_markdown(md: &str, base_dir: &Path, opts: &ConvertOptions) -> Rendered
     });
 
     let mut events = transform_events(raw_events);
-    let has_toc = opts.toc && toc::insert_toc(&mut events);
+    let has_toc = opts.toc && toc::insert_toc(&mut events, tr!("目次", "Contents"));
     if opts.embed_images {
         embed_images(&mut events, base_dir);
     }
@@ -603,10 +722,10 @@ fn rewrite_md_links(
         let local = base_dir.join(md_path.replace("%20", " "));
 
         if !local.is_file() {
-            eprintln!(
-                "警告: リンク先の Markdown が見つかりません（リンクは .md のまま）: {}",
-                local.display()
-            );
+            eprintln!("{}", tr!(
+                format!("警告: リンク先の Markdown が見つかりません（リンクは .md のまま）: {}", local.display()),
+                format!("Warning: linked Markdown file not found (the link keeps .md): {}", local.display())
+            ));
             continue;
         }
 
@@ -614,16 +733,16 @@ fn rewrite_md_links(
             let inside = canonical(&local).is_ok_and(|c| in_scope(&c, roots));
             if !inside {
                 if local.with_extension("html").is_file() {
-                    eprintln!(
-                        "範囲外のため変換しません（既存の .html にリンク）: {}",
-                        local.display()
-                    );
+                    eprintln!("{}", tr!(
+                        format!("範囲外のため変換しません（既存の .html にリンク）: {}", local.display()),
+                        format!("Outside the folder, not converted (linked to the existing .html): {}", local.display())
+                    ));
                     *dest_url = CowStr::from(new_url);
                 } else {
-                    eprintln!(
-                        "範囲外のため変換しません（リンクは .md のまま）: {}",
-                        local.display()
-                    );
+                    eprintln!("{}", tr!(
+                        format!("範囲外のため変換しません（リンクは .md のまま）: {}", local.display()),
+                        format!("Outside the folder, not converted (the link keeps .md): {}", local.display())
+                    ));
                 }
                 continue;
             }
@@ -703,7 +822,10 @@ fn image_to_data_uri(url: &str, base_dir: &Path) -> Option<String> {
     match fs::read(&path) {
         Ok(bytes) => Some(format!("data:{mime};base64,{}", base64_encode(&bytes))),
         Err(e) => {
-            eprintln!("画像を埋め込めませんでした [{}]: {}", path.display(), e);
+            eprintln!("{}", tr!(
+                format!("画像を埋め込めませんでした [{}]: {}", path.display(), e),
+                format!("Could not embed image [{}]: {}", path.display(), e)
+            ));
             None
         }
     }
@@ -745,7 +867,10 @@ fn convert_md(target: &Path, opts: &ConvertOptions) -> MyResult<Vec<PathBuf>> {
     let mut mdcss = mycss::gen_mdcss(&opts.width, opts.table_scale);
     for css in &opts.extra_css {
         let user_css = fs::read_to_string(css)
-            .map_err(|e| format!("CSS ファイルを読めません [{}]: {e}", css.display()))?;
+            .map_err(|e| tr!(
+                format!("CSS ファイルを読めません [{}]: {e}", css.display()),
+                format!("Cannot read CSS file [{}]: {e}", css.display())
+            ))?;
         mdcss.push_str(&format!("\n/* ---- 追加 CSS: {} ---- */\n", css.display()));
         mdcss.push_str(&user_css);
     }
@@ -783,7 +908,10 @@ fn convert_md(target: &Path, opts: &ConvertOptions) -> MyResult<Vec<PathBuf>> {
     };
 
     fs::write(&out_path, markup.into_string())?;
-    println!("生成しました: {}", out_path.display());
+    println!("{}", tr!(
+        format!("生成しました: {}", out_path.display()),
+        format!("Generated: {}", out_path.display())
+    ));
     Ok(rendered.links)
 }
 
