@@ -112,9 +112,10 @@ Caveat:
   HTML written in the Markdown (including <script>) is passed through unchanged.
   Check Markdown from other people before converting it.";
 
-/// オプションの定義（ヘルプの文言は command() で表示言語に合わせて付ける）
+/// オプションの定義（ヘルプの文言は command() で表示言語に合わせて付ける）。
+/// name を省くとパッケージ名（mdtohtml-cli）が --version などに出るので、コマンド名を指定する
 #[derive(Parser)]
-#[command(version, disable_help_flag = true, disable_version_flag = true)]
+#[command(name = "mdtohtml", version, disable_help_flag = true, disable_version_flag = true)]
 struct Cli {
     #[arg(required = true, value_name = "FILE")]
     filename: Vec<PathBuf>,

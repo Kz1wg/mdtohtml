@@ -70,6 +70,15 @@ Windows では、必要なら環境変数の設定画面で、ユーザーの PA
 - **Windows**：初回の実行時に SmartScreen の警告が出たら、「詳細情報」→「実行」を選びます。
 - **Mac**：署名していないため、ブロックされたら `xattr -d com.apple.quarantine mdtohtml` を実行します。
 
+### Cargo でインストールする
+
+Rust を入れていれば、[crates.io](https://crates.io/crates/mdtohtml-cli) からインストールできます。
+crates.io の `mdtohtml` は別のプロジェクトなので、パッケージ名は `mdtohtml-cli` です。コマンド名は `mdtohtml` のままです。
+
+```bash
+cargo install mdtohtml-cli
+```
+
 ### ソースからビルドする
 
 ```bash

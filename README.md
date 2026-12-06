@@ -70,6 +70,15 @@ Put the extracted `mdtohtml` (`mdtohtml.exe` on Windows) in a folder on your PAT
 - **Windows**: if SmartScreen shows a warning the first time, choose "More info" → "Run anyway".
 - **macOS**: the binary is not signed. If it is blocked, run `xattr -d com.apple.quarantine mdtohtml`.
 
+### Install with Cargo
+
+If you have Rust installed, you can install it from [crates.io](https://crates.io/crates/mdtohtml-cli).
+The package is named `mdtohtml-cli` because `mdtohtml` on crates.io is a different project. The command is still `mdtohtml`.
+
+```bash
+cargo install mdtohtml-cli
+```
+
 ### Build from source
 
 ```bash

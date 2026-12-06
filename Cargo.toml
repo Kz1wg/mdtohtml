@@ -1,5 +1,7 @@
 [package]
-name = "mdtohtml"
+# crates.io の mdtohtml は別のプロジェクトが使っているので、パッケージ名は mdtohtml-cli にする。
+# コマンド名は下の [[bin]] で mdtohtml のまま
+name = "mdtohtml-cli"
 version = "0.5.1"
 edition = "2021"
 authors = ["kazu.I"]
@@ -12,6 +14,10 @@ keywords = ["markdown", "html", "documentation", "mermaid", "katex"]
 categories = ["command-line-utilities", "text-processing"]
 # crates.io に上げるのはビルドに必要なファイルだけ（サンプル・画像・インストーラは含めない）
 include = ["/src/**/*.rs", "/assets", "/README.md", "/README.ja.md", "/LICENSE"]
+
+[[bin]]
+name = "mdtohtml"
+path = "src/main.rs"
 
 [dependencies]
 pulldown-cmark = "0.13.6"
