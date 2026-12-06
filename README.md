@@ -127,14 +127,31 @@ The table of contents title (Contents / 目次) follows the same language.
 
 ## Using it from an AI agent
 
-- `mdtohtml --help` explains everything (`-h` shows only a summary)
-- Each generated file is printed to standard output as `Generated: <path>` (`生成しました: <path>` in Japanese)
-- Set `MDTOHTML_LANG=en` (or `ja`) to fix the output language
-- Exit codes: `0` = every file was converted, `1` = some files could not be converted (reasons go to standard error), `2` = invalid arguments
+Once mdtohtml is installed, AI agents that can run commands in a terminal (Claude Code, Codex CLI, Gemini CLI, Cursor, and others) can use it too.
+No special setup is needed. Just ask in your own words.
 
-### Example setup for AI agents
+### Just ask
 
-Add something like this to `CLAUDE.md` (Claude Code) or `AGENTS.md` (read by many AI coding tools), and the agent will also produce HTML that people can read after it writes the documents:
+> Turn docs/spec.md into HTML with mdtohtml. Run `mdtohtml --help` to see how to use it.
+
+mdtohtml is a new tool, so the AI may not know it yet.
+Adding "run `mdtohtml --help`" lets the AI read how to use it and choose the right options by itself.
+
+To get more than a plain conversion, say what you want:
+
+| What you want | What to say (example) | Option the AI uses |
+|---|---|---|
+| A table of contents | "with a table of contents" | `--toc` |
+| The linked documents converted too, so you can follow the links in a browser | "docs/index.md and the documents it links to" | `-r` |
+| HTML that loads nothing from the internet (for internal documents) | "so that it doesn't load anything from the internet" | `--offline` |
+| Images inside the HTML, so you can share a single file | "with the images embedded" | `-e` |
+
+If the AI says that `mdtohtml` is not found, restart your terminal or editor after installing so that it picks up the new PATH.
+
+### Set it up once
+
+If you use it often, add something like this to `CLAUDE.md` (Claude Code) or `AGENTS.md` (read by many AI coding tools).
+The agent will then turn the documents it writes into HTML without being asked each time:
 
 ```markdown
 ## Documentation
@@ -143,6 +160,13 @@ Add something like this to `CLAUDE.md` (Claude Code) or `AGENTS.md` (read by man
 - After writing or updating documents, run `mdtohtml -r --toc docs/index.md` to turn them into HTML
 - Run `mdtohtml --help` to see how to use mdtohtml
 ```
+
+### What an AI agent can rely on
+
+- `mdtohtml --help` explains everything (`-h` shows only a summary)
+- Each generated file is printed to standard output as `Generated: <path>` (`生成しました: <path>` in Japanese)
+- Set `MDTOHTML_LANG=en` (or `ja`) to fix the output language
+- Exit codes: `0` = every file was converted, `1` = some files could not be converted (reasons go to standard error), `2` = invalid arguments
 
 ## Supported Markdown
 
