@@ -47,7 +47,7 @@ irm https://raw.githubusercontent.com/Kz1wg/mdtohtml/master/install.ps1 | iex
   - On Windows, the folder is added to your user PATH automatically and works in new terminals
   - On macOS / Linux, if `~/.local/bin` is not on your PATH, the installer tells you how to add it
 - Run the same command again to update to the latest version
-- Use environment variables to choose the version (`MDTOHTML_VERSION=v0.4.0`) or the folder (`MDTOHTML_INSTALL_DIR`)
+- Use environment variables to choose the version (`MDTOHTML_VERSION=v0.5.1`) or the folder (`MDTOHTML_INSTALL_DIR`)
 
 To uninstall, delete `mdtohtml` (`mdtohtml.exe` on Windows) from that folder.
 On Windows, you can also remove the folder from your user PATH in the environment variable settings.

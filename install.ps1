@@ -7,7 +7,7 @@
 # No administrator rights are needed.
 #
 # Environment variables:
-#   MDTOHTML_VERSION      version to install (e.g. v0.4.0). Default: latest
+#   MDTOHTML_VERSION      version to install (e.g. v0.5.1). Default: latest
 #   MDTOHTML_INSTALL_DIR  install folder. Default: %LOCALAPPDATA%\Programs\mdtohtml
 #   MDTOHTML_BASE_URL     download location (for testing or mirrors). Default: GitHub Releases
 #

@@ -47,7 +47,7 @@ irm https://raw.githubusercontent.com/Kz1wg/mdtohtml/master/install.ps1 | iex
   - Windows は、置き場所をユーザーの PATH に自動で追加します。新しく開いたターミナルから使えます
   - Mac / Linux は、`~/.local/bin` が PATH に入っていなければ、追加する方法を表示します
 - 同じコマンドをもう一度実行すると、最新版に更新します
-- 環境変数で、バージョン（`MDTOHTML_VERSION=v0.4.0`）や置き場所（`MDTOHTML_INSTALL_DIR`）を指定できます
+- 環境変数で、バージョン（`MDTOHTML_VERSION=v0.5.1`）や置き場所（`MDTOHTML_INSTALL_DIR`）を指定できます
 
 アンインストールするときは、置き場所の `mdtohtml`（Windows では `mdtohtml.exe`）を削除します。
 Windows では、必要なら環境変数の設定画面で、ユーザーの PATH からそのフォルダを外します。

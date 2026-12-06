@@ -7,7 +7,7 @@
 # ~/.local/bin に置く。管理者権限は使わない。
 #
 # 環境変数で変えられること:
-#   MDTOHTML_VERSION      入れるバージョン（例: v0.4.0）。既定は最新版
+#   MDTOHTML_VERSION      入れるバージョン（例: v0.5.1）。既定は最新版
 #   MDTOHTML_INSTALL_DIR  置き場所。既定は ~/.local/bin
 #   MDTOHTML_BASE_URL     ダウンロード元（テスト・ミラー用）。既定は GitHub Releases
 #
@@ -54,8 +54,8 @@ case "$os/$arch" in
     Darwin/x86_64)                 target="x86_64-apple-darwin" ;;
     Linux/x86_64 | Linux/amd64)    target="x86_64-unknown-linux-gnu" ;;
     Linux/aarch64 | Linux/arm64)   target="aarch64-unknown-linux-gnu" ;;
-    *) err "この環境（$os / ${arch}）向けの実行ファイルはありません。ソースからビルドしてください: cargo install --git https://github.com/$REPO" \
-           "No prebuilt binary for this system ($os / $arch). Build from source: cargo install --git https://github.com/$REPO" ;;
+    *) err "この環境（$os / ${arch}）向けの実行ファイルはありません。Rust を入れていれば、cargo install mdtohtml-cli でインストールできます" \
+           "No prebuilt binary for this system ($os / $arch). If you have Rust, install it with: cargo install mdtohtml-cli" ;;
 esac
 
 if [ -n "${MDTOHTML_BASE_URL:-}" ]; then
