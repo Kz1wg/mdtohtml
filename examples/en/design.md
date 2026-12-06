@@ -21,8 +21,10 @@ flowchart TD
 
 ## Authentication
 
-The client logs in once and then sends a short-lived JWT (15 minutes) with each request.
+The client logs in once and then sends a short-lived JWT (15 minutes)[^jwt-lifetime] with each request.
 Short lifetimes keep the damage small if a token leaks, without a server-side session store.
+
+[^jwt-lifetime]: 15 minutes is short enough to limit the damage of a leaked token, and long enough that people rarely have to log in again while using the app. If the logs show frequent re-logins, we will revisit it.
 
 ```mermaid
 sequenceDiagram

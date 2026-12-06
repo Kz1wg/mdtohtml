@@ -1,3 +1,4 @@
+mod footnote;
 mod highlight;
 mod i18n;
 mod katex;
@@ -53,6 +54,7 @@ const AFTER_LONG_HELP_JA: &str = "\
 対応する記法:
   GFM の表・取り消し線・タスクリスト、コードのシンタックスハイライト、
   数式（$...$ / $$...$$）、図（```mermaid のコードブロック）、注記（> [!NOTE] など）、
+  脚注（本文[^1] と [^1]: 補足。文書の最後にまとめる）、
   見出しの id の自動付与（GitHub と同じ規則。## 見出し {#id} で手動指定）
 
 外部への通信:
@@ -91,6 +93,7 @@ Output:
 Supported syntax:
   GFM tables, strikethrough, and task lists; syntax highlighting in code blocks;
   math ($...$ / $$...$$); diagrams (```mermaid code blocks); alerts (> [!NOTE] and others);
+  footnotes (text[^1] and [^1]: Note, collected at the end of the document);
   automatic heading ids (same rules as GitHub; set one yourself with ## Heading {#id})
 
 External requests:
@@ -505,6 +508,7 @@ fn render_markdown(md: &str, base_dir: &Path, opts: &ConvertOptions) -> Rendered
     popts.insert(pulldown_cmark::Options::ENABLE_MATH);
     popts.insert(pulldown_cmark::Options::ENABLE_GFM);
     popts.insert(pulldown_cmark::Options::ENABLE_HEADING_ATTRIBUTES); // ## 見出し {#custom-id}
+    popts.insert(pulldown_cmark::Options::ENABLE_FOOTNOTES); // 本文[^1] と [^1]: 補足（GitHub と同じ形式）
 
     let raw_events: Vec<Event> = pulldown_cmark::Parser::new_ext(md, popts).collect();
     let has_math = raw_events
@@ -516,6 +520,9 @@ fn render_markdown(md: &str, base_dir: &Path, opts: &ConvertOptions) -> Rendered
 
     let mut events = transform_events(raw_events);
     linebreak::join_cjk_line_breaks(&mut events);
+    footnote::move_footnotes_to_end(&mut events, tr!("脚注", "Footnotes"), |n| {
+        tr!(format!("本文の {n} に戻る"), format!("Back to reference {n}"))
+    });
     let has_toc = opts.toc && toc::insert_toc(&mut events, tr!("目次", "Contents"));
     if opts.embed_images {
         embed_images(&mut events, base_dir);

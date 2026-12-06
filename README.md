@@ -175,6 +175,7 @@ The agent will then turn the documents it writes into HTML without being asked e
 - Math: `$...$` (inline) and `$$...$$` (block), rendered with KaTeX
 - Diagrams: ` ```mermaid ` code blocks are drawn with [Mermaid](https://mermaid.js.org/) (flowcharts, sequence diagrams, state diagrams, ER diagrams, Gantt charts, and more)
 - Alerts: GitHub-style `> [!NOTE]`, `> [!TIP]`, `> [!IMPORTANT]`, `> [!WARNING]`, and `> [!CAUTION]` are shown in colored boxes
+- Footnotes: write `[^1]` in the text and `[^1]: Note` anywhere in the document (same syntax as GitHub)
 - Automatic heading ids, using the same rules as GitHub
   - Examples: `## Getting Started` → `#getting-started`, `## 設定方法` → `#設定方法`
   - Duplicate headings get `-1`, `-2`, and so on
@@ -225,6 +226,7 @@ See the [Mermaid documentation](https://mermaid.js.org/intro/) for the syntax.
 - **Printing**: colors such as checkbox fills are kept when printing
 - **Line breaks in Japanese and Chinese**: a line break inside a paragraph between Japanese or Chinese characters is removed, so no stray space appears between sentences (line breaks between English words are kept)
 - **Alerts**: `> [!NOTE]` and the others are shown in boxes with the same titles and colors as on GitHub
+- **Footnotes**: as on GitHub, footnotes are numbered in the order they are referenced and collected at the end of the document. Click a number to jump to its footnote, and click ↩ to jump back
 - **Table of contents (`--toc`)**: a table of contents of the `##` and `###` headings is placed right after the first `#` heading
   - When there is room to the left of the body text, it stays fixed on the left and highlights the section you are reading
   - On narrow screens and when printing, it is shown in a box above the body text

@@ -294,6 +294,35 @@ pre.mermaid[data-processed] {
 }
 
 /* =====================================================================
+   脚注（本文の [^1] と、文書の最後にまとめた一覧）
+   ===================================================================== */
+sup.footnote-ref {
+    font-size: 0.75em;
+    line-height: 0;
+}
+sup.footnote-ref a { padding: 0 1px; }
+section.footnotes {
+    margin-top: 40px;
+    padding-top: 8px;
+    border-top: 1px solid var(--color-border);
+    font-size: 0.875em;
+    color: var(--color-text-muted);
+}
+section.footnotes ol { padding-left: 1.5em; }
+section.footnotes li p { margin: 4px 0; }
+a.footnote-back { margin-left: 2px; }
+a.footnote-back:hover { text-decoration: none; }
+/* 脚注や本文の参照へ飛んだとき、見出しと同じように一瞬ハイライトする */
+section.footnotes li:target, sup.footnote-ref a:target {
+    animation: target-flash 2s ease-out;
+    border-radius: 4px;
+}
+section.footnotes li, sup.footnote-ref a { scroll-margin-top: 16px; }
+@media print {
+    a.footnote-back { display: none; }
+}
+
+/* =====================================================================
    目次（--toc）
    既定は本文の上に枠付きで表示。左に余白がある画面では、スクリプトが
    .toc-side を付けて左側に固定する（位置と幅もスクリプトが設定）
