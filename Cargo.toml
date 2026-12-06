@@ -1,9 +1,17 @@
 [package]
 name = "mdtohtml"
-version = "0.4.0"
+version = "0.5.1"
 edition = "2021"
 authors = ["kazu.I"]
-# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+description = "Turn project Markdown (specs, design notes, decision logs) into standalone HTML that is easy to read — tables, math, Mermaid diagrams, table of contents, and links between documents"
+license = "MIT"
+repository = "https://github.com/Kz1wg/mdtohtml"
+homepage = "https://kz1wg.github.io/mdtohtml/"
+readme = "README.md"
+keywords = ["markdown", "html", "documentation", "mermaid", "katex"]
+categories = ["command-line-utilities", "text-processing"]
+# crates.io に上げるのはビルドに必要なファイルだけ（サンプル・画像・インストーラは含めない）
+include = ["/src/**/*.rs", "/assets", "/README.md", "/README.ja.md", "/LICENSE"]
 
 [dependencies]
 pulldown-cmark = "0.13.6"
