@@ -731,28 +731,61 @@ fn unique_id(base: &str, used: &mut HashSet<String>) -> String {
     id
 }
 
-/// 全セルがこの幅（半角換算）以下の列は折り返さない
+/// 本文の全セルがこの幅（半角換算）以下の列は折り返さない
 const NOWRAP_MAX_WIDTH: usize = 20;
+
+/// 見出しがこの幅（半角換算）以下なら、本文より長くても折り返さない
+const HEADER_NOWRAP_MAX_WIDTH: usize = 10;
+
+/// 長い文の列に付ける最小幅（em）の下限と上限、表全体での合計の上限
+const LONG_COL_MIN_EM: usize = 6;
+const LONG_COL_MAX_EM: usize = 12;
+const LONG_COLS_TOTAL_EM: usize = 36;
 
 /// 表示幅の概算（ASCII は 1、それ以外は 2）
 fn display_width(s: &str) -> usize {
     s.chars().map(|c| if c.is_ascii() { 1 } else { 2 }).sum()
 }
 
-/// テーブル内のセルを自前の <th>/<td> に置き換え、短い列に class="nowrap" を付ける
+/// 長い文の列の最小幅（em）を決める。2行ほどに収まる幅を目安にし、
+/// 多くの列が長い表でも横にはみ出しすぎないよう、合計を抑える
+fn long_column_min_ems(body_widths: &[usize]) -> Vec<Option<usize>> {
+    // 半角2文字 ≒ 1em なので、2行に収めるには 幅/4 em
+    let mut ems: Vec<Option<usize>> = body_widths
+        .iter()
+        .map(|&w| {
+            (w > NOWRAP_MAX_WIDTH).then(|| w.div_ceil(4).clamp(LONG_COL_MIN_EM, LONG_COL_MAX_EM))
+        })
+        .collect();
+    let total: usize = ems.iter().flatten().sum();
+    if total > LONG_COLS_TOTAL_EM {
+        for em in ems.iter_mut().flatten() {
+            *em = (*em * LONG_COLS_TOTAL_EM / total).max(1);
+        }
+    }
+    ems
+}
+
+/// テーブル内のセルを自前の <th>/<td> に置き換え、列の内容に合わせて折り返しを調整する
+/// - 本文が短い列は折り返さない（class="nowrap"）。見出しは、短いか本文より短ければ折り返さない
+/// - 本文に長い文がある列は、細く潰れて縦に長くならないよう最小幅を付ける
 fn rewrite_table_cells<'a>(
     body: Vec<Event<'a>>,
     aligns: &[pulldown_cmark::Alignment],
 ) -> Vec<Event<'a>> {
-    // 1パス目: 列ごとの最大表示幅を求める
-    let mut widths = vec![0usize; aligns.len()];
-    let (mut col, mut cur) = (0usize, 0usize);
+    // 1パス目: 列ごとの見出しの表示幅と、本文の最大表示幅を求める
+    let mut head_widths = vec![0usize; aligns.len()];
+    let mut body_widths = vec![0usize; aligns.len()];
+    let (mut col, mut cur, mut in_head) = (0usize, 0usize, false);
     for ev in &body {
         match ev {
-            Event::Start(Tag::TableHead | Tag::TableRow) => col = 0,
+            Event::Start(Tag::TableHead) => (col, in_head) = (0, true),
+            Event::End(TagEnd::TableHead) => in_head = false,
+            Event::Start(Tag::TableRow) => col = 0,
             Event::Start(Tag::TableCell) => cur = 0,
             Event::Text(t) | Event::Code(t) => cur += display_width(t),
             Event::End(TagEnd::TableCell) => {
+                let widths = if in_head { &mut head_widths } else { &mut body_widths };
                 if let Some(w) = widths.get_mut(col) {
                     *w = (*w).max(cur);
                 }
@@ -761,6 +794,13 @@ fn rewrite_table_cells<'a>(
             _ => {}
         }
     }
+    let td_nowrap: Vec<bool> = body_widths.iter().map(|&w| w <= NOWRAP_MAX_WIDTH).collect();
+    let th_nowrap: Vec<bool> = head_widths
+        .iter()
+        .zip(&body_widths)
+        .map(|(&h, &b)| b <= NOWRAP_MAX_WIDTH && h <= b.max(HEADER_NOWRAP_MAX_WIDTH))
+        .collect();
+    let min_ems = long_column_min_ems(&body_widths);
 
     // 2パス目: セルの開始・終了タグを差し替える
     let mut out = Vec::with_capacity(body.len());
@@ -782,17 +822,28 @@ fn rewrite_table_cells<'a>(
             }
             Event::Start(Tag::TableCell) => {
                 let tag = if in_head { "th" } else { "td" };
-                let align = match aligns.get(col) {
-                    Some(pulldown_cmark::Alignment::Left) => " style=\"text-align: left\"",
-                    Some(pulldown_cmark::Alignment::Center) => " style=\"text-align: center\"",
-                    Some(pulldown_cmark::Alignment::Right) => " style=\"text-align: right\"",
+                let mut styles = Vec::new();
+                // 最小幅は見出しのセルにだけ付ければ、列全体に効く
+                if in_head && let Some(Some(em)) = min_ems.get(col) {
+                    styles.push(format!("min-width: {em}em"));
+                }
+                match aligns.get(col) {
+                    Some(pulldown_cmark::Alignment::Left) => styles.push("text-align: left".into()),
+                    Some(pulldown_cmark::Alignment::Center) => styles.push("text-align: center".into()),
+                    Some(pulldown_cmark::Alignment::Right) => styles.push("text-align: right".into()),
+                    _ => {}
+                }
+                let style = if styles.is_empty() {
+                    String::new()
+                } else {
+                    format!(" style=\"{}\"", styles.join("; "))
+                };
+                let nowrap_cols = if in_head { &th_nowrap } else { &td_nowrap };
+                let nowrap = match nowrap_cols.get(col) {
+                    Some(true) => " class=\"nowrap\"",
                     _ => "",
                 };
-                let nowrap = match widths.get(col) {
-                    Some(&w) if w <= NOWRAP_MAX_WIDTH => " class=\"nowrap\"",
-                    _ => "",
-                };
-                out.push(Event::Html(format!("<{tag}{nowrap}{align}>").into()));
+                out.push(Event::Html(format!("<{tag}{nowrap}{style}>").into()));
             }
             Event::End(TagEnd::TableCell) => {
                 let tag = if in_head { "th" } else { "td" };
@@ -1088,6 +1139,15 @@ mod tests {
         assert_eq!(base64_encode(b"fo"), "Zm8=");
         assert_eq!(base64_encode(b"foo"), "Zm9v");
         assert_eq!(base64_encode(b"foobar"), "Zm9vYmFy");
+    }
+
+    #[test]
+    fn long_column_min_widths() {
+        // 短い列には付けない。長い列は 2行の目安で、6〜12em に収める
+        assert_eq!(long_column_min_ems(&[5, 20, 30, 46, 200]), vec![None, None, Some(8), Some(12), Some(12)]);
+        assert_eq!(long_column_min_ems(&[21]), vec![Some(6)]);
+        // 合計が 36em を超えるときは縮める
+        assert_eq!(long_column_min_ems(&[100; 4]), vec![Some(9); 4]);
     }
 
     #[test]

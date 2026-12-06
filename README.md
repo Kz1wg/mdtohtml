@@ -222,7 +222,8 @@ See the [Mermaid documentation](https://mermaid.js.org/intro/) for the syntax.
 ## Display
 
 - **Tables**: a table with a lot of content extends beyond the body text, up to 1.2 times its width. Anything wider scrolls horizontally inside the table
-- **Short columns**: columns that only hold short values, such as IDs or statuses, stay on one line instead of wrapping
+- **Short columns**: columns that only hold short values, such as IDs or statuses, stay on one line instead of wrapping. If only the header is long, the header wraps instead
+- **Long-text columns**: columns with long values, such as descriptions, keep a reasonable width instead of being squeezed into a tall, narrow strip
 - **Heading links**: when a `#heading` link is followed, the target heading is briefly highlighted
 - **Printing**: colors such as checkbox fills are kept when printing
 - **Line breaks in Japanese and Chinese**: a line break inside a paragraph between Japanese or Chinese characters is removed, so no stray space appears between sentences (line breaks between English words are kept)
