@@ -47,6 +47,13 @@ pub fn gen_mdcss(content_width: &str, table_scale: f64) -> String {
 
     /* リンクで飛んだ先の見出しを一瞬ハイライトする色 */
     --color-target-flash:     rgba(52, 152, 219, 0.22);
+
+    /* 注記（> [!NOTE] など）の色。GitHub と同じ配色 */
+    --color-alert-note:       #0969da;
+    --color-alert-tip:        #1a7f37;
+    --color-alert-important:  #8250df;
+    --color-alert-warning:    #9a6700;
+    --color-alert-caution:    #cf222e;
 }
 
 /* =====================================================================
@@ -146,6 +153,35 @@ blockquote {
     padding-left: 20px;
     color: var(--color-text-muted);
 }
+
+/* =====================================================================
+   注記（GitHub 形式の > [!NOTE] / [!TIP] / [!IMPORTANT] / [!WARNING] / [!CAUTION]）
+   pulldown-cmark は見出しの文字を出力しないので、::before で付ける
+   ===================================================================== */
+blockquote[class^="markdown-alert-"] {
+    --alert-color: var(--color-alert-note);
+    color: var(--color-text);
+    border-left-color: var(--alert-color);
+    padding: 8px 16px;
+    margin: 16px 0;
+}
+blockquote[class^="markdown-alert-"]::before {
+    display: block;
+    margin-bottom: 4px;
+    font-weight: 600;
+    color: var(--alert-color);
+}
+blockquote[class^="markdown-alert-"] > :first-child { margin-top: 0; }
+blockquote[class^="markdown-alert-"] > :last-child  { margin-bottom: 0; }
+blockquote.markdown-alert-note::before      { content: "Note"; }
+blockquote.markdown-alert-tip               { --alert-color: var(--color-alert-tip); }
+blockquote.markdown-alert-tip::before       { content: "Tip"; }
+blockquote.markdown-alert-important         { --alert-color: var(--color-alert-important); }
+blockquote.markdown-alert-important::before { content: "Important"; }
+blockquote.markdown-alert-warning           { --alert-color: var(--color-alert-warning); }
+blockquote.markdown-alert-warning::before   { content: "Warning"; }
+blockquote.markdown-alert-caution           { --alert-color: var(--color-alert-caution); }
+blockquote.markdown-alert-caution::before   { content: "Caution"; }
 
 /* =====================================================================
    テーブル

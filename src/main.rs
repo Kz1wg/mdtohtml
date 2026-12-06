@@ -51,7 +51,7 @@ const AFTER_LONG_HELP_JA: &str = "\
 
 対応する記法:
   GFM の表・取り消し線・タスクリスト、コードのシンタックスハイライト、
-  数式（$...$ / $$...$$）、図（```mermaid のコードブロック）、
+  数式（$...$ / $$...$$）、図（```mermaid のコードブロック）、注記（> [!NOTE] など）、
   見出しの id の自動付与（GitHub と同じ規則。## 見出し {#id} で手動指定）
 
 外部への通信:
@@ -89,7 +89,7 @@ Output:
 
 Supported syntax:
   GFM tables, strikethrough, and task lists; syntax highlighting in code blocks;
-  math ($...$ / $$...$$); diagrams (```mermaid code blocks);
+  math ($...$ / $$...$$); diagrams (```mermaid code blocks); alerts (> [!NOTE] and others);
   automatic heading ids (same rules as GitHub; set one yourself with ## Heading {#id})
 
 External requests:
