@@ -176,6 +176,7 @@ The agent will then turn the documents it writes into HTML without being asked e
 - Diagrams: ` ```mermaid ` code blocks are drawn with [Mermaid](https://mermaid.js.org/) (flowcharts, sequence diagrams, state diagrams, ER diagrams, Gantt charts, and more)
 - Alerts: GitHub-style `> [!NOTE]`, `> [!TIP]`, `> [!IMPORTANT]`, `> [!WARNING]`, and `> [!CAUTION]` are shown in colored boxes
 - Footnotes: write `[^1]` in the text and `[^1]: Note` anywhere in the document (same syntax as GitHub)
+- Front matter: metadata between `---` lines at the very top of the document (`title:`, `status:`, and so on)
 - Automatic heading ids, using the same rules as GitHub
   - Examples: `## Getting Started` → `#getting-started`, `## 設定方法` → `#設定方法`
   - Duplicate headings get `-1`, `-2`, and so on
@@ -227,6 +228,8 @@ See the [Mermaid documentation](https://mermaid.js.org/intro/) for the syntax.
 - **Line breaks in Japanese and Chinese**: a line break inside a paragraph between Japanese or Chinese characters is removed, so no stray space appears between sentences (line breaks between English words are kept)
 - **Alerts**: `> [!NOTE]` and the others are shown in boxes with the same titles and colors as on GitHub
 - **Footnotes**: as on GitHub, footnotes are numbered in the order they are referenced and collected at the end of the document. Click a number to jump to its footnote, and click ↩ to jump back
+- **Front matter**: shown as a small table above the body text, instead of turning into a horizontal rule and a large heading
+- **Page title**: the browser tab shows `title:` from the front matter, or the first `#` heading (the file name if neither exists)
 - **Table of contents (`--toc`)**: a table of contents of the `##` and `###` headings is placed right after the first `#` heading
   - When there is room to the left of the body text, it stays fixed on the left and highlights the section you are reading
   - On narrow screens and when printing, it is shown in a box above the body text
@@ -254,6 +257,7 @@ With `-l`, a link such as `[Design](design.md#overview)` becomes `design.html#ov
 
 - External URLs, `mailto:`, in-page links (`#...`), and links to non-Markdown files are left unchanged
 - If the linked Markdown file does not exist, a warning is shown and the link keeps its `.md` extension
+- If the linked heading does not exist (`design.md#overview` or `#overview` in the same document), a warning is shown. Links often break when a heading is renamed, so this catches them. The conversion continues
 
 ### `-r`: convert linked documents too
 

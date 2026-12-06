@@ -1,4 +1,5 @@
 mod footnote;
+mod frontmatter;
 mod highlight;
 mod i18n;
 mod katex;
@@ -10,7 +11,7 @@ mod toc;
 use clap::{CommandFactory, FromArgMatches, Parser};
 use maud::{html, PreEscaped, DOCTYPE};
 use pulldown_cmark::{self, html::push_html, CodeBlockKind, CowStr, Event, Tag, TagEnd};
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -55,6 +56,7 @@ const AFTER_LONG_HELP_JA: &str = "\
   GFM の表・取り消し線・タスクリスト、コードのシンタックスハイライト、
   数式（$...$ / $$...$$）、図（```mermaid のコードブロック）、注記（> [!NOTE] など）、
   脚注（本文[^1] と [^1]: 補足。文書の最後にまとめる）、
+  文書の先頭の --- で囲んだメタデータ（title: など。小さな表にし、title はページの題名にする）、
   見出しの id の自動付与（GitHub と同じ規則。## 見出し {#id} で手動指定）
 
 外部への通信:
@@ -94,6 +96,7 @@ Supported syntax:
   GFM tables, strikethrough, and task lists; syntax highlighting in code blocks;
   math ($...$ / $$...$$); diagrams (```mermaid code blocks); alerts (> [!NOTE] and others);
   footnotes (text[^1] and [^1]: Note, collected at the end of the document);
+  front matter between --- lines at the top (shown as a small table; title: becomes the page title);
   automatic heading ids (same rules as GitHub; set one yourself with ## Heading {#id})
 
 External requests:
@@ -190,8 +193,8 @@ fn arg_helps() -> Vec<(&'static str, &'static str, &'static str, Option<&'static
         ("md_links", links,
             tr!("Markdown へのリンクを .html へのリンクに書き換える", "Rewrite links to Markdown files so they point to the .html files"),
             Some(tr!(
-                "対象は .md / .markdown / .mdown へのリンク。外部 URL・ページ内リンク（#...）は書き換えない。リンク先が無いときは警告し、.md のまま残す。",
-                "Applies to links to .md / .markdown / .mdown files. External URLs and in-page links (#...) are left unchanged. If the linked file does not exist, a warning is shown and the link keeps its .md extension."))),
+                "対象は .md / .markdown / .mdown へのリンク。外部 URL・ページ内リンク（#...）は書き換えない。リンク先が無いときは警告し、.md のまま残す。リンク先の見出し（#...）が無いときも警告する（変換は続ける）。",
+                "Applies to links to .md / .markdown / .mdown files. External URLs and in-page links (#...) are left unchanged. If the linked file does not exist, a warning is shown and the link keeps its .md extension. A warning is also shown when the linked heading (#...) does not exist (the conversion continues)."))),
         ("recursive", links,
             tr!("リンク先の Markdown もたどって一括変換する（-l を含む）", "Also convert the Markdown files that are linked to (implies -l)"),
             Some(tr!(
@@ -496,10 +499,12 @@ struct Rendered {
     has_mermaid: bool,
     /// 存在するローカル Markdown リンク先
     links: Vec<PathBuf>,
+    /// ページの題名（メタデータの title、無ければ最初の # 見出し）
+    title: Option<String>,
 }
 
-/// Markdown を HTML に変換する
-fn render_markdown(md: &str, base_dir: &Path, opts: &ConvertOptions) -> Rendered {
+/// Markdown の解釈の設定（変換と、リンク先の見出しの確認で同じものを使う）
+fn parser_options() -> pulldown_cmark::Options {
     let mut popts = pulldown_cmark::Options::empty();
     popts.insert(pulldown_cmark::Options::ENABLE_TABLES);
     popts.insert(pulldown_cmark::Options::ENABLE_SMART_PUNCTUATION);
@@ -509,8 +514,13 @@ fn render_markdown(md: &str, base_dir: &Path, opts: &ConvertOptions) -> Rendered
     popts.insert(pulldown_cmark::Options::ENABLE_GFM);
     popts.insert(pulldown_cmark::Options::ENABLE_HEADING_ATTRIBUTES); // ## 見出し {#custom-id}
     popts.insert(pulldown_cmark::Options::ENABLE_FOOTNOTES); // 本文[^1] と [^1]: 補足（GitHub と同じ形式）
+    popts
+}
 
-    let raw_events: Vec<Event> = pulldown_cmark::Parser::new_ext(md, popts).collect();
+/// Markdown を HTML に変換する。src は変換する Markdown のパス（警告の表示に使う）
+fn render_markdown(md: &str, src: &Path, base_dir: &Path, opts: &ConvertOptions) -> Rendered {
+    let (meta, md) = frontmatter::split(md);
+    let raw_events: Vec<Event> = pulldown_cmark::Parser::new_ext(md, parser_options()).collect();
     let has_math = raw_events
         .iter()
         .any(|e| matches!(e, Event::InlineMath(_) | Event::DisplayMath(_)));
@@ -519,6 +529,10 @@ fn render_markdown(md: &str, base_dir: &Path, opts: &ConvertOptions) -> Rendered
     });
 
     let mut events = transform_events(raw_events);
+    let title = meta.and_then(frontmatter::title).or_else(|| first_h1_text(&events));
+    if let Some(meta) = meta {
+        events.insert(0, Event::Html(frontmatter::html(meta).into()));
+    }
     linebreak::join_cjk_line_breaks(&mut events);
     footnote::move_footnotes_to_end(&mut events, tr!("脚注", "Footnotes"), |n| {
         tr!(format!("本文の {n} に戻る"), format!("Back to reference {n}"))
@@ -528,27 +542,116 @@ fn render_markdown(md: &str, base_dir: &Path, opts: &ConvertOptions) -> Rendered
         embed_images(&mut events, base_dir);
     }
     let links = if opts.md_links {
-        rewrite_md_links(&mut events, base_dir, opts.scope.as_deref())
+        let own_ids = anchor_ids(&events);
+        rewrite_md_links(&mut events, src, base_dir, opts.scope.as_deref(), &own_ids)
     } else {
         Vec::new()
     };
 
     let mut html_out = String::new();
     push_html(&mut html_out, events.into_iter());
-    Rendered { html: html_out, has_math, has_toc, has_mermaid, links }
+    Rendered { html: html_out, has_math, has_toc, has_mermaid, links, title }
 }
 
-/// コードブロックをハイライト済み HTML に置き換え、テーブルをラッパーで囲み、見出しに id を付ける
-fn transform_events(events: Vec<Event>) -> Vec<Event> {
-    let mut out: Vec<Event> = Vec::with_capacity(events.len());
+/// 最初の # 見出しの文字（ページの題名に使う）
+fn first_h1_text(events: &[Event]) -> Option<String> {
+    let start = events.iter().position(|e| {
+        matches!(e, Event::Start(Tag::Heading { level: pulldown_cmark::HeadingLevel::H1, .. }))
+    })?;
+    let mut text = String::new();
+    for e in &events[start + 1..] {
+        match e {
+            Event::End(TagEnd::Heading(_)) => break,
+            Event::Text(t) | Event::Code(t) | Event::InlineMath(t) => text.push_str(t),
+            Event::SoftBreak | Event::HardBreak => text.push(' '),
+            _ => {}
+        }
+    }
+    let text = text.trim();
+    (!text.is_empty()).then(|| text.to_string())
+}
+
+/// 文書の中でリンク先にできる id（見出しの id と、HTML で書いた id / name）
+fn anchor_ids(events: &[Event]) -> HashSet<String> {
+    let mut ids = HashSet::new();
+    for e in events {
+        match e {
+            Event::Start(Tag::Heading { id: Some(id), .. }) => {
+                ids.insert(id.to_string());
+            }
+            Event::Html(html) | Event::InlineHtml(html) => ids.extend(html_ids(html)),
+            _ => {}
+        }
+    }
+    ids
+}
+
+/// HTML の中の id="…" / name="…" の値
+fn html_ids(html: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    for attr in [" id=", " name="] {
+        let mut rest = html;
+        while let Some(i) = rest.find(attr) {
+            rest = &rest[i + attr.len()..];
+            let Some(q) = rest.chars().next().filter(|c| *c == '"' || *c == '\'') else { continue };
+            if let Some(end) = rest[1..].find(q) {
+                found.push(rest[1..1 + end].to_string());
+            }
+        }
+    }
+    found
+}
+
+/// Markdown ファイルの中でリンク先にできる id（変換と同じ規則で見出しの id を求める）
+fn markdown_anchor_ids(md: &str) -> HashSet<String> {
+    let (_, md) = frontmatter::split(md);
+    let events: Vec<Event> = pulldown_cmark::Parser::new_ext(md, parser_options()).collect();
+    let mut ids: HashSet<String> = heading_ids(&events).into_iter().collect();
+    for e in &events {
+        if let Event::Html(html) | Event::InlineHtml(html) = e {
+            ids.extend(html_ids(html));
+        }
+    }
+    ids
+}
+
+/// 見出しの id を文書の順に決める。手動で指定した id はそのまま、
+/// それ以外は GitHub と同じ規則で作り、重なれば "-1", "-2" … を付ける
+fn heading_ids(events: &[Event]) -> Vec<String> {
     // 手動指定の id を先に登録し、自動生成の id と衝突しないようにする
-    let mut used_ids: HashSet<String> = events
+    let mut used: HashSet<String> = events
         .iter()
         .filter_map(|e| match e {
             Event::Start(Tag::Heading { id: Some(id), .. }) => Some(id.to_string()),
             _ => None,
         })
         .collect();
+    let mut ids = Vec::new();
+    let mut iter = events.iter();
+    while let Some(e) = iter.next() {
+        let Event::Start(Tag::Heading { id, .. }) = e else { continue };
+        if let Some(id) = id {
+            ids.push(id.to_string());
+            continue;
+        }
+        let mut text = String::new();
+        for inner in iter.by_ref() {
+            match inner {
+                Event::End(TagEnd::Heading(_)) => break,
+                Event::Text(t) | Event::Code(t) => text.push_str(t),
+                _ => {}
+            }
+        }
+        ids.push(unique_id(&slugify(&text), &mut used));
+    }
+    ids
+}
+
+/// コードブロックをハイライト済み HTML に置き換え、テーブルをラッパーで囲み、見出しに id を付ける
+fn transform_events(events: Vec<Event>) -> Vec<Event> {
+    let mut out: Vec<Event> = Vec::with_capacity(events.len());
+    // 見出しの id は、リンク先の確認（markdown_anchor_ids）と同じ関数で決める
+    let mut heading_ids = heading_ids(&events).into_iter();
     let mut iter = events.into_iter();
 
     while let Some(ev) = iter.next() {
@@ -589,23 +692,11 @@ fn transform_events(events: Vec<Event>) -> Vec<Event> {
                 out.push(Event::End(TagEnd::Table));
                 out.push(Event::Html("</div>".into()));
             }
-            // 見出し: id が無ければ GitHub と同じ規則で自動生成する
-            Event::Start(Tag::Heading { level, id: None, classes, attrs }) => {
-                let mut inner_events = Vec::new();
-                let mut text = String::new();
-                for inner in iter.by_ref() {
-                    if matches!(inner, Event::End(TagEnd::Heading(_))) {
-                        inner_events.push(inner);
-                        break;
-                    }
-                    if let Event::Text(t) | Event::Code(t) = &inner {
-                        text.push_str(t);
-                    }
-                    inner_events.push(inner);
-                }
-                let id = unique_id(&slugify(&text), &mut used_ids);
-                out.push(Event::Start(Tag::Heading { level, id: Some(id.into()), classes, attrs }));
-                out.extend(inner_events);
+            // 見出し: id が無ければ GitHub と同じ規則で自動生成した id を付ける
+            Event::Start(Tag::Heading { level, id, classes, attrs }) => {
+                let auto = heading_ids.next();
+                let id = id.or_else(|| auto.map(CowStr::from));
+                out.push(Event::Start(Tag::Heading { level, id, classes, attrs }));
             }
             _ => out.push(ev),
         }
@@ -722,12 +813,28 @@ fn rewrite_table_cells<'a>(
 /// - scope（--recursive の範囲）外で、対応する .html もまだ無い
 fn rewrite_md_links(
     events: &mut [Event],
+    src: &Path,
     base_dir: &Path,
     scope: Option<&[PathBuf]>,
+    own_ids: &HashSet<String>,
 ) -> Vec<PathBuf> {
     let mut found = Vec::new();
+    // リンク先の文書ごとの見出しの id（同じ文書を何度も読まないよう覚えておく。読めなければ None）
+    let mut target_ids: HashMap<PathBuf, Option<HashSet<String>>> = HashMap::new();
     for ev in events.iter_mut() {
         let Event::Start(Tag::Link { dest_url, .. }) = ev else { continue };
+
+        // ページ内リンク（#見出し）は、この文書に見出しがあるか確かめる
+        if let Some(fragment) = dest_url.strip_prefix('#') {
+            if let Some(fragment) = missing_anchor(fragment, own_ids) {
+                eprintln!("{}", tr!(
+                    format!("警告: リンク先の見出しが見つかりません: #{fragment}（{}）", src.display()),
+                    format!("Warning: linked heading not found: #{fragment} (in {})", src.display())
+                ));
+            }
+            continue;
+        }
+
         let Some((new_url, md_path)) = md_link_to_html(dest_url) else { continue };
         let local = base_dir.join(md_path.replace("%20", " "));
 
@@ -737,6 +844,19 @@ fn rewrite_md_links(
                 format!("Warning: linked Markdown file not found (the link keeps .md): {}", local.display())
             ));
             continue;
+        }
+
+        // 別の文書の見出しへのリンク（design.md#認証）は、その文書に見出しがあるか確かめる
+        if let Some((_, fragment)) = dest_url.split_once('#') {
+            let ids = target_ids
+                .entry(local.clone())
+                .or_insert_with(|| fs::read_to_string(&local).ok().map(|md| markdown_anchor_ids(&md)));
+            if let Some(fragment) = ids.as_ref().and_then(|ids| missing_anchor(fragment, ids)) {
+                eprintln!("{}", tr!(
+                    format!("警告: リンク先の見出しが見つかりません: {}#{fragment}（{} からのリンク）", local.display(), src.display()),
+                    format!("Warning: linked heading not found: {}#{fragment} (linked from {})", local.display(), src.display())
+                ));
+            }
         }
 
         if let Some(roots) = scope {
@@ -762,6 +882,38 @@ fn rewrite_md_links(
         found.push(local);
     }
     found
+}
+
+/// リンクの # 以降（%E8%AA%8D のような形も読み解く）が ids に無ければ、その見出しの名前を返す。
+/// 空の # と #top（ページの先頭）は確かめない
+fn missing_anchor(fragment: &str, ids: &HashSet<String>) -> Option<String> {
+    let fragment = percent_decode(fragment);
+    if fragment.is_empty() || fragment.eq_ignore_ascii_case("top") || ids.contains(&fragment) {
+        None
+    } else {
+        Some(fragment)
+    }
+}
+
+/// URL の %XX を元の文字に戻す
+fn percent_decode(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let hex = bytes.get(i + 1..i + 3).and_then(|h| std::str::from_utf8(h).ok());
+        match (bytes[i], hex.and_then(|h| u8::from_str_radix(h, 16).ok())) {
+            (b'%', Some(b)) => {
+                out.push(b);
+                i += 3;
+            }
+            (c, _) => {
+                out.push(c);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 /// リンク先が Markdown ファイルなら (書き換え後の URL, パス部分) を返す。
@@ -897,7 +1049,7 @@ fn convert_md(target: &Path, opts: &ConvertOptions) -> MyResult<Vec<PathBuf>> {
         .unwrap_or_else(|| "document".to_owned());
 
     let base_dir = target.parent().unwrap_or_else(|| Path::new("."));
-    let rendered = render_markdown(&markdownstr, base_dir, opts);
+    let rendered = render_markdown(&markdownstr, target, base_dir, opts);
 
     let markup = html! {
         (DOCTYPE)
@@ -905,7 +1057,7 @@ fn convert_md(target: &Path, opts: &ConvertOptions) -> MyResult<Vec<PathBuf>> {
             head {
                 meta charset="UTF-8";
                 meta name="viewport" content="width=device-width, initial-scale=1";
-                title { (filetitle) }
+                title { (rendered.title.as_deref().unwrap_or(&filetitle)) }
                 style { (PreEscaped(mdcss)) }
                 @if rendered.has_math { (PreEscaped(katex::head(opts.offline))) }
                 @if rendered.has_mermaid { (PreEscaped(mermaid::head(opts.offline))) }
@@ -976,6 +1128,41 @@ mod tests {
         assert_eq!(unique_id("概要", &mut used), "概要-2");
         assert_eq!(unique_id("custom", &mut used), "custom-1");
         assert_eq!(unique_id("", &mut used), "section");
+    }
+
+    #[test]
+    fn anchor_ids_match_rendered_ids() {
+        // リンク先の確認に使う id と、変換で実際に付く id が一致する
+        let md = "---\ntitle: T\n---\n# 概要\n\n## 概要\n\n## 手動 {#custom}\n\n## `code` と **太字**\n\n<a id=\"raw\"></a>\n";
+        let ids = markdown_anchor_ids(md);
+        let (_, body) = frontmatter::split(md);
+        let events = transform_events(pulldown_cmark::Parser::new_ext(body, parser_options()).collect());
+        assert_eq!(ids, anchor_ids(&events));
+        for id in ["概要", "概要-1", "custom", "code-と-太字", "raw"] {
+            assert!(ids.contains(id), "{id} in {ids:?}");
+        }
+    }
+
+    #[test]
+    fn anchor_checking() {
+        let ids = HashSet::from(["認証".to_string(), "api".to_string()]);
+        assert_eq!(missing_anchor("認証", &ids), None);
+        assert_eq!(missing_anchor("%E8%AA%8D%E8%A8%BC", &ids), None); // 「認証」を URL の形で書いたもの
+        assert_eq!(missing_anchor("top", &ids), None);
+        assert_eq!(missing_anchor("", &ids), None);
+        assert_eq!(missing_anchor("API", &ids).as_deref(), Some("API")); // ブラウザも大文字・小文字を区別する
+        assert_eq!(missing_anchor("認可", &ids).as_deref(), Some("認可"));
+        assert_eq!(percent_decode("a%20b%zz%"), "a b%zz%");
+        assert_eq!(html_ids("<a id=\"x\"></a><a name='y'>"), vec!["x", "y"]);
+    }
+
+    #[test]
+    fn page_title() {
+        fn events(md: &str) -> Vec<Event<'_>> {
+            transform_events(pulldown_cmark::Parser::new_ext(md, parser_options()).collect())
+        }
+        assert_eq!(first_h1_text(&events("前文\n\n# API `v2` の仕様\n\n# 二つ目\n")).as_deref(), Some("API v2 の仕様"));
+        assert_eq!(first_h1_text(&events("## 小見出しだけ\n")), None);
     }
 
     #[test]

@@ -323,6 +323,31 @@ section.footnotes li, sup.footnote-ref a { scroll-margin-top: 16px; }
 }
 
 /* =====================================================================
+   文書の先頭のメタデータ（--- で囲んだ title: や status: など）
+   本文の表より控えめに、小さな文字で枠なしの表にする
+   ===================================================================== */
+table.front-matter {
+    width: auto;
+    margin: 0 0 16px;
+    border-collapse: collapse;
+    font-size: 0.85em;
+    color: var(--color-text-muted);
+    background: transparent;
+}
+table.front-matter th,
+table.front-matter td {
+    padding: 2px 16px 2px 0;
+    border: none;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+    vertical-align: top;
+}
+table.front-matter th { font-weight: 600; white-space: nowrap; }
+table.front-matter tr:nth-child(even) { background: transparent; }
+pre.front-matter { font-size: 0.85em; }
+
+/* =====================================================================
    目次（--toc）
    既定は本文の上に枠付きで表示。左に余白がある画面では、スクリプトが
    .toc-side を付けて左側に固定する（位置と幅もスクリプトが設定）
