@@ -46,7 +46,7 @@ fn neighbor_char<'e, 'a: 'e>(events: impl Iterator<Item = &'e Event<'a>>, last: 
 }
 
 /// 日本語・中国語の文字（文字の間に空白を入れない文字）か
-fn is_cjk(c: char) -> bool {
+pub(crate) fn is_cjk(c: char) -> bool {
     matches!(c as u32,
         0x3000..=0x303F       // 和文の記号・句読点（、。「」など）
         | 0x3040..=0x309F     // ひらがな

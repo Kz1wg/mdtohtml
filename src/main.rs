@@ -1,3 +1,4 @@
+mod cjk_emphasis;
 mod footnote;
 mod frontmatter;
 mod highlight;
@@ -472,6 +473,25 @@ fn canonical(path: &Path) -> std::io::Result<PathBuf> {
     Ok(c)
 }
 
+/// メッセージに出すパスから "." と ".." を取り除く（docs/a/../b.md → docs/b.md）。
+/// ファイルシステムは見ず、文字の上だけで整える（表示にだけ使う）
+fn tidy_path(path: &Path) -> PathBuf {
+    use std::path::Component;
+    let mut out = PathBuf::new();
+    for c in path.components() {
+        match c {
+            Component::CurDir => {}
+            Component::ParentDir if matches!(out.components().next_back(), Some(Component::Normal(_))) => {
+                out.pop();
+            }
+            // ルートより上には戻れない（/.. は / と同じ）
+            Component::ParentDir if out.has_root() && out.parent().is_none() => {}
+            c => out.push(c),
+        }
+    }
+    out
+}
+
 /// 最初に指定したファイルのフォルダ（正規化済み）を、辿ってよい範囲として返す
 fn scope_roots(initial: &[PathBuf]) -> Vec<PathBuf> {
     initial
@@ -517,10 +537,16 @@ fn parser_options() -> pulldown_cmark::Options {
     popts
 }
 
+/// Markdown を解釈する（変換と、リンク先の見出しの確認で同じものを使う）。
+/// 日本語・中国語の約物に接する ** も太字になるようにする（cjk_emphasis）
+fn parse_markdown(md: &str) -> Vec<Event<'_>> {
+    cjk_emphasis::parse(md, parser_options())
+}
+
 /// Markdown を HTML に変換する。src は変換する Markdown のパス（警告の表示に使う）
 fn render_markdown(md: &str, src: &Path, base_dir: &Path, opts: &ConvertOptions) -> Rendered {
     let (meta, md) = frontmatter::split(md);
-    let raw_events: Vec<Event> = pulldown_cmark::Parser::new_ext(md, parser_options()).collect();
+    let raw_events = parse_markdown(md);
     let has_math = raw_events
         .iter()
         .any(|e| matches!(e, Event::InlineMath(_) | Event::DisplayMath(_)));
@@ -605,7 +631,7 @@ fn html_ids(html: &str) -> Vec<String> {
 /// Markdown ファイルの中でリンク先にできる id（変換と同じ規則で見出しの id を求める）
 fn markdown_anchor_ids(md: &str) -> HashSet<String> {
     let (_, md) = frontmatter::split(md);
-    let events: Vec<Event> = pulldown_cmark::Parser::new_ext(md, parser_options()).collect();
+    let events = parse_markdown(md);
     let mut ids: HashSet<String> = heading_ids(&events).into_iter().collect();
     for e in &events {
         if let Event::Html(html) | Event::InlineHtml(html) = e {
@@ -888,11 +914,12 @@ fn rewrite_md_links(
 
         let Some((new_url, md_path)) = md_link_to_html(dest_url) else { continue };
         let local = base_dir.join(md_path.replace("%20", " "));
+        let shown = tidy_path(&local); // メッセージ用（.. を整えたもの）
 
         if !local.is_file() {
             eprintln!("{}", tr!(
-                format!("警告: リンク先の Markdown が見つかりません（リンクは .md のまま）: {}", local.display()),
-                format!("Warning: linked Markdown file not found (the link keeps .md): {}", local.display())
+                format!("警告: リンク先の Markdown が見つかりません（リンクは .md のまま）: {}", shown.display()),
+                format!("Warning: linked Markdown file not found (the link keeps .md): {}", shown.display())
             ));
             continue;
         }
@@ -904,8 +931,8 @@ fn rewrite_md_links(
                 .or_insert_with(|| fs::read_to_string(&local).ok().map(|md| markdown_anchor_ids(&md)));
             if let Some(fragment) = ids.as_ref().and_then(|ids| missing_anchor(fragment, ids)) {
                 eprintln!("{}", tr!(
-                    format!("警告: リンク先の見出しが見つかりません: {}#{fragment}（{} からのリンク）", local.display(), src.display()),
-                    format!("Warning: linked heading not found: {}#{fragment} (linked from {})", local.display(), src.display())
+                    format!("警告: リンク先の見出しが見つかりません: {}#{fragment}（{} からのリンク）", shown.display(), src.display()),
+                    format!("Warning: linked heading not found: {}#{fragment} (linked from {})", shown.display(), src.display())
                 ));
             }
         }
@@ -915,14 +942,14 @@ fn rewrite_md_links(
             if !inside {
                 if local.with_extension("html").is_file() {
                     eprintln!("{}", tr!(
-                        format!("範囲外のため変換しません（既存の .html にリンク）: {}", local.display()),
-                        format!("Outside the folder, not converted (linked to the existing .html): {}", local.display())
+                        format!("範囲外のため変換しません（既存の .html にリンク）: {}", shown.display()),
+                        format!("Outside the folder, not converted (linked to the existing .html): {}", shown.display())
                     ));
                     *dest_url = CowStr::from(new_url);
                 } else {
                     eprintln!("{}", tr!(
-                        format!("範囲外のため変換しません（リンクは .md のまま）: {}", local.display()),
-                        format!("Outside the folder, not converted (the link keeps .md): {}", local.display())
+                        format!("範囲外のため変換しません（リンクは .md のまま）: {}", shown.display()),
+                        format!("Outside the folder, not converted (the link keeps .md): {}", shown.display())
                     ));
                 }
                 continue;
@@ -1196,7 +1223,7 @@ mod tests {
         let md = "---\ntitle: T\n---\n# 概要\n\n## 概要\n\n## 手動 {#custom}\n\n## `code` と **太字**\n\n<a id=\"raw\"></a>\n";
         let ids = markdown_anchor_ids(md);
         let (_, body) = frontmatter::split(md);
-        let events = transform_events(pulldown_cmark::Parser::new_ext(body, parser_options()).collect());
+        let events = transform_events(parse_markdown(body));
         assert_eq!(ids, anchor_ids(&events));
         for id in ["概要", "概要-1", "custom", "code-と-太字", "raw"] {
             assert!(ids.contains(id), "{id} in {ids:?}");
@@ -1217,9 +1244,19 @@ mod tests {
     }
 
     #[test]
+    fn tidy_path_for_messages() {
+        let p = |s: &str| tidy_path(Path::new(s));
+        assert_eq!(p("/w/doc/00_状態/../../tests/README.md"), Path::new("/w/tests/README.md"));
+        assert_eq!(p("doc/./a/../b.md"), Path::new("doc/b.md"));
+        // 相対パスで先頭を越える .. は残す。ルートより上は無い
+        assert_eq!(p("../x/../../y.md"), Path::new("../../y.md"));
+        assert_eq!(p("/../a.md"), Path::new("/a.md"));
+    }
+
+    #[test]
     fn page_title() {
         fn events(md: &str) -> Vec<Event<'_>> {
-            transform_events(pulldown_cmark::Parser::new_ext(md, parser_options()).collect())
+            transform_events(parse_markdown(md))
         }
         assert_eq!(first_h1_text(&events("前文\n\n# API `v2` の仕様\n\n# 二つ目\n")).as_deref(), Some("API v2 の仕様"));
         assert_eq!(first_h1_text(&events("## 小見出しだけ\n")), None);

@@ -227,6 +227,7 @@ See the [Mermaid documentation](https://mermaid.js.org/intro/) for the syntax.
 - **Heading links**: when a `#heading` link is followed, the target heading is briefly highlighted
 - **Printing**: colors such as checkbox fills are kept when printing
 - **Line breaks in Japanese and Chinese**: a line break inside a paragraph between Japanese or Chinese characters is removed, so no stray space appears between sentences (line breaks between English words are kept)
+- **Bold in Japanese and Chinese**: bold that ends right after punctuation such as 」 or ）, as in `**「重要」**です`, is shown as bold (in standard Markdown and on GitHub the `**` stays as plain text). English-only text is parsed as before
 - **Alerts**: `> [!NOTE]` and the others are shown in boxes with the same titles and colors as on GitHub
 - **Footnotes**: as on GitHub, footnotes are numbered in the order they are referenced and collected at the end of the document. Click a number to jump to its footnote, and click ↩ to jump back
 - **Front matter**: shown as a small table above the body text, instead of turning into a horizontal rule and a large heading
