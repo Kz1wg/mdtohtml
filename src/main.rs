@@ -9,6 +9,7 @@ mod linebreak;
 mod mermaid;
 mod mycss;
 mod toc;
+mod wrap;
 
 use clap::{CommandFactory, FromArgMatches, Parser};
 use maud::{html, PreEscaped, DOCTYPE};
@@ -28,13 +29,13 @@ type MyResult<T> = Result<T, Box<dyn std::error::Error>>;
 const ABOUT_JA: &str = "Markdown を、人が読みやすい単体の HTML に変換する";
 const ABOUT_EN: &str = "Convert Markdown into standalone HTML that is easy for people to read";
 
+// 以下の文章は、1 行を 1 つの段落・項目として書く。端末の幅に収まるよう、表示するときに
+// 折り返す（wrap.rs。続きの行は、箇条書きや「コマンド  説明」の説明の始まりにそろえる）
 const LONG_ABOUT_JA: &str = "\
-開発プロジェクトの Markdown（仕様書・設計メモ・決定事項・README など）を、
-人が読みやすく、内容を的確に把握できる単体の HTML に変換する。
+開発プロジェクトの Markdown（仕様書・設計メモ・決定事項・README など）を、人が読みやすく、内容を的確に把握できる単体の HTML に変換する。
 CSS は HTML に埋め込むので、生成したファイルはブラウザで開くだけで表示できる。";
 const LONG_ABOUT_EN: &str = "\
-Converts the Markdown in a development project (specs, design notes, decisions, READMEs, ...)
-into standalone HTML that people can read easily and understand accurately.
+Converts the Markdown in a development project (specs, design notes, decisions, READMEs, ...) into standalone HTML that people can read easily and understand accurately.
 The CSS is embedded, so each generated file opens directly in a browser.";
 
 const AFTER_HELP_JA: &str = "使用例・出力先・注意点は --help で表示する";
@@ -42,30 +43,30 @@ const AFTER_HELP_EN: &str = "Run --help for examples, output location, and cavea
 
 const AFTER_LONG_HELP_JA: &str = "\
 使用例:
-  mdtohtml spec.md                  spec.md と同じフォルダに spec.html を生成する
-  mdtohtml --toc docs/*.md          複数のファイルを、目次付きでまとめて変換する
-  mdtohtml -r --toc index.md        index.md と、そこからリンクしている Markdown をまとめて変換する。
-                                    文書間のリンクも .html に書き換わるので、ブラウザでたどって読める
-  mdtohtml -e --offline report.md   画像・数式・図を埋め込み、1 ファイルで完結する HTML にする
+  mdtohtml spec.md
+      spec.md と同じフォルダに spec.html を生成する
+  mdtohtml --toc docs/*.md
+      複数のファイルを、目次付きでまとめて変換する
+  mdtohtml -r --toc index.md
+      index.md と、そこからリンクしている Markdown をまとめて変換する。文書間のリンクも .html に書き換わるので、ブラウザでたどって読める
+  mdtohtml -e --offline report.md
+      画像・数式・図を埋め込み、1 ファイルで完結する HTML にする
 
 出力:
-  - HTML は元の Markdown と同じフォルダに、拡張子を .html に変えた名前で書き出す
-    （同名のファイルがあれば上書きする）
+  - HTML は元の Markdown と同じフォルダに、拡張子を .html に変えた名前で書き出す（同名のファイルがあれば上書きする）
   - 生成したファイルは「生成しました: <パス>」の形で標準出力に表示する
   - 見る人の OS がダークモードなら暗い色で表示する（印刷は明るい色）
   - 変換できる拡張子は .md / .markdown / .mdown
 
 対応する記法:
-  GFM の表・取り消し線・タスクリスト、コードのシンタックスハイライト、
-  数式（$...$ / $$...$$）、図（```mermaid のコードブロック）、注記（> [!NOTE] など）、
-  脚注（本文[^1] と [^1]: 補足。文書の最後にまとめる）、
-  文書の先頭の --- で囲んだメタデータ（title: など。小さな表にし、title はページの題名にする）、
-  見出しの id の自動付与（GitHub と同じ規則。## 見出し {#id} で手動指定）
+  - GFM の表・取り消し線・タスクリスト、コードのシンタックスハイライト
+  - 数式（$...$ / $$...$$）、図（```mermaid のコードブロック）、注記（> [!NOTE] など）
+  - 脚注（本文[^1] と [^1]: 補足。文書の最後にまとめる）
+  - 文書の先頭の --- で囲んだメタデータ（title: など。小さな表にし、title はページの題名にする）
+  - 見出しの id の自動付与（GitHub と同じ規則。## 見出し {#id} で手動指定）
 
 外部への通信:
-  数式・図を含む文書だけ、表示用の KaTeX・Mermaid を CDN（jsDelivr）から読み込む
-  （バージョン固定・SRI 付き）。ネットにつながらない環境で見るとき、社外に渡すとき、
-  外部への通信を避けたいときは --offline を付ける。
+  数式・図を含む文書だけ、表示用の KaTeX・Mermaid を CDN（jsDelivr）から読み込む（バージョン固定・SRI 付き）。ネットにつながらない環境で見るとき、社外に渡すとき、外部への通信を避けたいときは --offline を付ける。
 
 終了コード:
   0  すべてのファイルを変換できた
@@ -73,40 +74,37 @@ const AFTER_LONG_HELP_JA: &str = "\
   2  引数の指定が正しくない
 
 表示言語:
-  MDTOHTML_LANG（ja / en）、LC_ALL・LC_MESSAGES・LANG、OS の言語設定の順に見て、
-  日本語か英語で表示する。目次の見出し（目次 / Contents）も同じ言語になる。
+  MDTOHTML_LANG（ja / en）、LC_ALL・LC_MESSAGES・LANG、OS の言語設定の順に見て、日本語か英語で表示する。目次の見出し（目次 / Contents）も同じ言語になる。
 
 注意:
-  Markdown に書いた HTML（<script> を含む）はそのまま出力する。
-  他人から受け取った Markdown は、内容を確認してから変換する。";
+  Markdown に書いた HTML（<script> を含む）はそのまま出力する。他人から受け取った Markdown は、内容を確認してから変換する。";
 
 const AFTER_LONG_HELP_EN: &str = "\
 Examples:
-  mdtohtml spec.md                  Write spec.html next to spec.md
-  mdtohtml --toc docs/*.md          Convert several files, each with a table of contents
-  mdtohtml -r --toc index.md        Convert index.md and the Markdown files it links to.
-                                    Links between them are rewritten to .html, so you can
-                                    click through the documents in a browser
-  mdtohtml -e --offline report.md   Embed images, math, and diagrams into one self-contained file
+  mdtohtml spec.md
+      Write spec.html next to spec.md
+  mdtohtml --toc docs/*.md
+      Convert several files, each with a table of contents
+  mdtohtml -r --toc index.md
+      Convert index.md and the Markdown files it links to. Links between them are rewritten to .html, so you can click through the documents in a browser
+  mdtohtml -e --offline report.md
+      Embed images, math, and diagrams into one self-contained file
 
 Output:
-  - Each HTML file is written next to its Markdown file, with the extension changed to .html
-    (an existing file with the same name is overwritten)
+  - Each HTML file is written next to its Markdown file, with the extension changed to .html (an existing file with the same name is overwritten)
   - Each generated file is printed to standard output as \"Generated: <path>\"
   - When the viewer's OS uses dark mode, the page is shown in dark colors (printing stays light)
   - Supported extensions: .md / .markdown / .mdown
 
 Supported syntax:
-  GFM tables, strikethrough, and task lists; syntax highlighting in code blocks;
-  math ($...$ / $$...$$); diagrams (```mermaid code blocks); alerts (> [!NOTE] and others);
-  footnotes (text[^1] and [^1]: Note, collected at the end of the document);
-  front matter between --- lines at the top (shown as a small table; title: becomes the page title);
-  automatic heading ids (same rules as GitHub; set one yourself with ## Heading {#id})
+  - GFM tables, strikethrough, and task lists; syntax highlighting in code blocks
+  - Math ($...$ / $$...$$); diagrams (```mermaid code blocks); alerts (> [!NOTE] and others)
+  - Footnotes (text[^1] and [^1]: Note, collected at the end of the document)
+  - Front matter between --- lines at the top (shown as a small table; title: becomes the page title)
+  - Automatic heading ids (same rules as GitHub; set one yourself with ## Heading {#id})
 
 External requests:
-  Only documents that contain math or diagrams load KaTeX / Mermaid from a CDN (jsDelivr),
-  with pinned versions and SRI. Use --offline to view files without a network connection,
-  to share them outside your organization, or to avoid external requests.
+  Only documents that contain math or diagrams load KaTeX / Mermaid from a CDN (jsDelivr), with pinned versions and SRI. Use --offline to view files without a network connection, to share them outside your organization, or to avoid external requests.
 
 Exit codes:
   0  every file was converted
@@ -114,13 +112,10 @@ Exit codes:
   2  invalid arguments
 
 Language:
-  Messages are shown in Japanese or English, based on MDTOHTML_LANG (ja / en),
-  LC_ALL / LC_MESSAGES / LANG, or the OS language, in that order.
-  The table of contents title (目次 / Contents) follows the same language.
+  Messages are shown in Japanese or English, based on MDTOHTML_LANG (ja / en), LC_ALL / LC_MESSAGES / LANG, or the OS language, in that order. The table of contents title (目次 / Contents) follows the same language.
 
 Caveat:
-  HTML written in the Markdown (including <script>) is passed through unchanged.
-  Check Markdown from other people before converting it.";
+  HTML written in the Markdown (including <script>) is passed through unchanged. Check Markdown from other people before converting it.";
 
 /// オプションの定義（ヘルプの文言は command() で表示言語に合わせて付ける）。
 /// name を省くとパッケージ名（mdtohtml-cli）が --version などに出るので、コマンド名を指定する
@@ -227,29 +222,105 @@ fn arg_helps() -> Vec<(&'static str, &'static str, &'static str, Option<&'static
     ]
 }
 
+/// ヘルプの 1 行の幅の上限（80 桁の端末に収める）
+const HELP_WIDTH: usize = 78;
+/// --help でオプションの説明を字下げする桁数（clap の既定）
+const LONG_HELP_INDENT: usize = 10;
+
 /// コマンドの定義に、表示言語に合わせたヘルプを付ける
 fn command() -> clap::Command {
-    let mut cmd = Cli::command()
+    // 見出し・オプション名に色を付ける（cargo のヘルプと同じ配色）。clap の既定は太字と下線だけで、
+    // 端末によっては日本語の太字が太く見えず、灰色のように見えて区別しにくい
+    use clap::builder::styling::{AnsiColor, Styles};
+    let cmd = Cli::command().styles(
+        Styles::styled()
+            .header(AnsiColor::Green.on_default().bold())
+            .usage(AnsiColor::Green.on_default().bold())
+            .literal(AnsiColor::Cyan.on_default().bold())
+            .placeholder(AnsiColor::Cyan.on_default()),
+    );
+    // こちらで書く見出し（使い方: / 使用例: など）も、clap が描く見出しと同じ書式にする。
+    // 端末以外（パイプ・ファイル）に出すときは、clap が書式の指定を取り除く
+    let header = *cmd.get_styles().get_header();
+    let after_long_help = styled_sections(
+        &wrap::wrap(tr!(AFTER_LONG_HELP_JA, AFTER_LONG_HELP_EN), HELP_WIDTH),
+        cmd.get_styles(),
+    );
+    let mut cmd = cmd
         .about(tr!(ABOUT_JA, ABOUT_EN))
-        .long_about(tr!(LONG_ABOUT_JA, LONG_ABOUT_EN))
+        .long_about(wrap::wrap(tr!(LONG_ABOUT_JA, LONG_ABOUT_EN), HELP_WIDTH))
         .after_help(tr!(AFTER_HELP_JA, AFTER_HELP_EN))
-        .after_long_help(tr!(AFTER_LONG_HELP_JA, AFTER_LONG_HELP_EN))
+        .after_long_help(after_long_help)
         // clap 既定の英語の見出し（Usage: など）を表示言語に合わせる
-        .help_template(tr!(
-            "{about-with-newline}\n使い方: {usage}\n\n{all-args}{after-help}",
-            "{about-with-newline}\nUsage: {usage}\n\n{all-args}{after-help}"
+        .help_template(format!(
+            "{{about-with-newline}}\n{header}{}{header:#} {{usage}}\n\n{{all-args}}{{after-help}}",
+            tr!("使い方:", "Usage:")
         ))
         .override_usage(tr!("mdtohtml [オプション] <FILE>...", "mdtohtml [OPTIONS] <FILE>..."));
-    for (id, heading, help, long) in arg_helps() {
-        cmd = cmd.mut_arg(id, |a| {
-            let a = a.help_heading(heading).help(help);
-            match long {
-                Some(extra) => a.long_help(format!("{help}\n\n{extra}")),
-                None => a,
-            }
-        });
+    let helps = arg_helps();
+    // -h では、見出しのグループごとに、最も長いオプションの表記の後から説明が始まる
+    let spec_widths: HashMap<&str, usize> =
+        cmd.get_arguments().map(|a| (a.get_id().as_str(), spec_width(a))).collect();
+    let short_column = |heading: &str| {
+        let widest = helps
+            .iter()
+            .filter(|(_, h, _, _)| *h == heading)
+            .filter_map(|(id, _, _, _)| spec_widths.get(id))
+            .max()
+            .copied()
+            .unwrap_or(0);
+        2 + widest + 2 // 先頭の 2 桁と、説明との間の 2 桁
+    };
+    let columns: Vec<usize> = helps.iter().map(|(_, h, _, _)| short_column(h)).collect();
+    for ((id, heading, help, long), column) in helps.into_iter().zip(columns) {
+        let short = wrap::wrap(help, HELP_WIDTH - column);
+        let long = match long {
+            Some(extra) => format!("{help}\n\n{extra}"),
+            None => help.to_string(),
+        };
+        let long = wrap::wrap(&long, HELP_WIDTH - LONG_HELP_INDENT);
+        cmd = cmd.mut_arg(id, |a| a.help_heading(heading).help(short).long_help(long));
     }
     cmd
+}
+
+/// --help の後半の文章に書式を付ける。行頭から始まり「:」で終わる行は見出し、
+/// 使用例の「mdtohtml …」の行はコマンドとして、clap の見出し・オプション名と同じ書式にする
+/// （折り返した後に付ける。書式の指定は幅を持たないが、折り返しの幅の計算には入れない）
+fn styled_sections(text: &str, styles: &clap::builder::Styles) -> String {
+    let header = styles.get_header();
+    let literal = styles.get_literal();
+    text.lines()
+        .map(|line| {
+            if !line.starts_with(' ') && line.ends_with(':') {
+                format!("{header}{line}{header:#}")
+            } else if let Some(args) = line.strip_prefix("  mdtohtml ") {
+                format!("  {literal}mdtohtml {args}{literal:#}")
+            } else {
+                line.to_string()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// -h で表示するオプションの表記の幅（"-e, --embed-images"、"    --width <WIDTH>"、"<FILE>..." など）
+fn spec_width(arg: &clap::Arg) -> usize {
+    // 値を取るオプションだけ " <NAME>" が付く（clap は --toc のような真偽値にも値の名前を持たせている）
+    let values: usize = if arg.get_action().takes_values() {
+        arg.get_value_names().map_or(0, |names| names.iter().map(|n| n.len() + 3).sum())
+    } else {
+        0
+    };
+    if arg.is_positional() {
+        let multiple = arg.get_num_args().is_some_and(|n| n.max_values() > 1);
+        return values - 1 + if multiple { 3 } else { 0 }; // "<FILE>..."
+    }
+    match (arg.get_short(), arg.get_long()) {
+        (_, Some(long)) => 4 + 2 + long.len() + values, // "-e, " か 4 桁の空白 + "--long"
+        (Some(_), None) => 2 + values,                  // "-h"
+        (None, None) => values,
+    }
 }
 
 /// 変換時のオプション
