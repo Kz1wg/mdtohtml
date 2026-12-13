@@ -47,14 +47,19 @@ fn hanging_indent(line: &str) -> usize {
 /// 次の行に送ってよい幅。行の終わりからこの幅の中に切りやすい位置があれば、そこで切る
 const LOOKBACK: usize = 20;
 
-/// tokens[k - 1] と tokens[k] の間で切りやすさ。2: 句読点・閉じ括弧の後、
-/// 1: 空白の前後・英数字と日本語の境目、0: それ以外（日本語の文字の間など）
+/// tokens[k - 1] と tokens[k] の間で切りやすさ。
+/// 2: 句読点・閉じ括弧の後、開き括弧の前
+/// 1: 空白の前後、英数字と日本語の境目、ひらがなの後に漢字・カタカナが続く所（「設定を｜固定」）
+/// 0: それ以外（言葉の途中など）
 fn break_rank(prev: &str, next: &str) -> u8 {
     let p = prev.chars().last().unwrap_or(' ');
     let n = next.chars().next().unwrap_or(' ');
-    if "、。）」』".contains(p) {
+    let hiragana = |c: char| ('\u{3041}'..='\u{309F}').contains(&c);
+    let kanji_or_katakana =
+        |c: char| ('\u{4E00}'..='\u{9FFF}').contains(&c) || ('\u{30A1}'..='\u{30FA}').contains(&c);
+    if "、。）」』".contains(p) || no_line_end(n) {
         2
-    } else if p == ' ' || n == ' ' || p.is_ascii() != n.is_ascii() {
+    } else if p == ' ' || n == ' ' || p.is_ascii() != n.is_ascii() || (hiragana(p) && kanji_or_katakana(n)) {
         1
     } else {
         0
@@ -153,5 +158,8 @@ mod tests {
         assert_eq!(wrap("あいうえお（かきく）", 12), "あいうえお\n（かきく）");
         // 言葉の切れ目（句読点の後、英字との境目）があれば、そこで切る
         assert_eq!(wrap("一度に変換するのは、最大 30 ファイルまで", 24), "一度に変換するのは、\n最大 30 ファイルまで");
+        // 開き括弧の前、ひらがなの後に漢字が続く所でも切る（言葉の途中では切らない）
+        assert_eq!(wrap("名前で書き出す（同名のファイル）", 16), "名前で書き出す\n（同名のファイル）");
+        assert_eq!(wrap("ブラウザで表示の設定を固定していれば", 24), "ブラウザで表示の設定を\n固定していれば");
     }
 }
