@@ -283,6 +283,7 @@ With `-r`, the linked Markdown files are converted too (and `-l` is turned on).
   - With `--offline`, Mermaid is embedded in the HTML, which makes those files about 5.8 MB larger
   - Mermaid runs with its strictest security setting (`securityLevel: "strict"`), so HTML and click handlers in diagram labels do not run
 - **Embedding images (`-e`)**: only local images are embedded. Images referenced by URL are not
+- **Transparent images in dark mode**: images with a transparent background, such as diagrams exported from draw.io, keep their transparency. Black lines and text in them can be hard to see on the dark background (the same as on GitHub). Export such images with a white background if they need to be read in dark mode
 - **HTML inside Markdown**: HTML written in the Markdown (including `<script>`) is passed through unchanged. The tool assumes the Markdown was written by you or someone you trust. Check Markdown from other people before converting and opening it
 
 ## Customizing the look
