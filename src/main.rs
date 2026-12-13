@@ -35,14 +35,16 @@ const ABOUT_EN: &str = "Convert Markdown into standalone HTML that is easy for p
 const LONG_ABOUT_JA: &str = "\
 開発プロジェクトの Markdown（仕様書・設計メモ・決定事項・README など）を、人が読みやすく、内容を的確に把握できる単体の HTML に変換する。
 AI と開発するときは、AI が書いたり直したりした Markdown を、このコマンドで HTML にして人に読んでもらう。Markdown を直したら、HTML も作り直す。
+Markdown には数式（$...$）や Mermaid の図（```mermaid）も書け、HTML ではそのまま数式・図として表示される。
 CSS は HTML に埋め込むので、生成したファイルはブラウザで開くだけで表示できる。";
 const LONG_ABOUT_EN: &str = "\
 Converts the Markdown in a development project (specs, design notes, decisions, READMEs, ...) into standalone HTML that people can read easily and understand accurately.
 When working with an AI, convert the Markdown the AI writes or edits with this command, and have people read the HTML. Whenever the Markdown changes, regenerate the HTML.
+The Markdown can also contain math ($...$) and Mermaid diagrams (```mermaid), which the HTML renders as math and diagrams.
 The CSS is embedded, so each generated file opens directly in a browser.";
 
-const AFTER_HELP_JA: &str = "使用例・出力先・注意点は --help で表示する";
-const AFTER_HELP_EN: &str = "Run --help for examples, output location, and caveats";
+const AFTER_HELP_JA: &str = "使用例・対応する記法（数式・Mermaid の図など）・出力先・注意点は --help で表示する";
+const AFTER_HELP_EN: &str = "Run --help for examples, supported syntax (math, Mermaid diagrams, and more), output location, and caveats";
 
 const AFTER_LONG_HELP_JA: &str = "\
 使用例:
@@ -230,7 +232,7 @@ fn arg_helps() -> Vec<(&'static str, &'static str, &'static str, Option<&'static
                 "auto follows the viewer's OS setting. With light or dark, the page opens in those colors regardless of the OS setting. In every case, the buttons on the page switch the colors after opening, and printing is always light."))),
         ("help_short", other, tr!("ヘルプの要約を表示する", "Show a short summary of the help"), None),
         ("help_long", other,
-            tr!("使用例・出力先・注意点を含む詳しいヘルプを表示する", "Show the full help, including examples, output location, and caveats"),
+            tr!("使用例・対応する記法・出力先・注意点を含む詳しいヘルプを表示する", "Show the full help, including examples, supported syntax, output location, and caveats"),
             None),
         ("version", other, tr!("バージョンを表示する", "Show version"), None),
     ]
@@ -263,7 +265,7 @@ fn command() -> clap::Command {
     let mut cmd = cmd
         .about(tr!(ABOUT_JA, ABOUT_EN))
         .long_about(wrap::wrap(tr!(LONG_ABOUT_JA, LONG_ABOUT_EN), HELP_WIDTH))
-        .after_help(tr!(AFTER_HELP_JA, AFTER_HELP_EN))
+        .after_help(wrap::wrap(tr!(AFTER_HELP_JA, AFTER_HELP_EN), HELP_WIDTH))
         .after_long_help(after_long_help)
         // clap 既定の英語の見出し（Usage: など）を表示言語に合わせる
         .help_template(format!(

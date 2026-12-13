@@ -23,7 +23,7 @@ It is built on these principles:
 - **Keep documents connected**: development documents link to each other, from specs to design notes to decisions. With `-r`, you give one entry document and mdtohtml converts everything it links to and rewrites the links to `.html`. You can click through the documents in a browser, like a small documentation site ([more](#link-conversion--l---r))
 - **One self-contained file**: open it in a browser and read. No server and no configuration file. With `-e` and `--offline`, images, math, and diagrams all fit into a single shareable file
 - **One command is enough**: the defaults already produce readable HTML. Add options only when you need them
-- **Easy to use for both people and AI**: `mdtohtml --help` covers the purpose, examples, output location, exit codes, and caveats. An AI agent can use the tool just by reading `--help`
+- **Easy to use for both people and AI**: `mdtohtml --help` covers the purpose, examples, supported syntax (math, Mermaid diagrams, and more), output location, exit codes, and caveats. An AI agent can use the tool just by reading `--help`
 - **Safety first**: the only external resources are what documents with math or diagrams need in order to render. Versions are pinned and protected with SRI (tamper detection), and you can also produce HTML that makes no external requests
 
 ## Installation
@@ -118,7 +118,7 @@ Supported extensions are `.md`, `.markdown`, and `.mdown`.
 | `--css <FILE>` | Load an extra CSS file to override colors and other styles (can be repeated) |
 | `--theme <MODE>` | Colors when the page is opened: `auto` (default, follows the viewer's OS), `light`, or `dark`. The buttons on the page can still switch them, and printing is always light |
 | `-h` | Show a short summary of the help |
-| `--help` | Show the full help, including examples, output location, exit codes, and caveats |
+| `--help` | Show the full help, including examples, supported syntax, output location, exit codes, and caveats |
 | `-V`, `--version` | Show version |
 
 ### Language
