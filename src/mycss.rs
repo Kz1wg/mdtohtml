@@ -1,7 +1,9 @@
 /// CSS を文字列として返す。
 /// 色のカスタマイズは、ファイルの最後にある LIGHT_VARS / DARK_VARS を編集する。
 /// 明るい色は LIGHT_VARS、ダークモードの色は DARK_VARS（印刷は常に明るい色）。
-pub fn gen_mdcss(content_width: &str, table_scale: f64) -> String {
+/// table_width_em は文書でいちばん広い表の幅の見積もり（em。表が無ければ 0）。
+/// 本文幅より広ければ、本文をその幅まで（本文幅 × table_scale まで）広げる。
+pub fn gen_mdcss(content_width: &str, table_scale: f64, table_width_em: f64) -> String {
     r#"
 /* =====================================================================
    色の変数。明るい色とダークモードの色は、
@@ -10,8 +12,10 @@ pub fn gen_mdcss(content_width: &str, table_scale: f64) -> String {
 :root {
     /* 本文の最大幅（--width オプションで変更） */
     --content-width:      __CONTENT_WIDTH__;
-    /* テーブルが本文幅の何倍まで広がれるか（--table-scale オプションで変更） */
+    /* 広い表に合わせて、本文を本文幅の何倍まで広げてよいか（--table-scale オプションで変更） */
     --table-scale:        __TABLE_SCALE__;
+    /* この文書でいちばん広い表の幅（変換するときに見積もる）。本文幅より広ければ、本文をこの幅まで広げる */
+    --table-width:        __TABLE_WIDTH__;
 
     /* ブラウザが描く部分（スクロールバーなど）も、ダークモードに合わせる */
     color-scheme: light dark;
@@ -98,7 +102,7 @@ __DARK_REFS__    }
 /* =====================================================================
    ベーススタイル
    ===================================================================== */
-/* 100vw のテーブルラッパーが縦スクロールバー分はみ出すのを防ぐ */
+/* 横にはみ出すものがあっても、ページ全体は横にスクロールさせない */
 html { overflow-x: hidden; }
 
 body {
@@ -106,7 +110,10 @@ body {
     font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif;
     line-height: 1.6;
     color: var(--color-text);
+    /* 本文の幅。広い表がある文書は、表がはみ出さないよう本文のほうを表の幅まで広げる
+       （上限は本文幅 × --table-scale）。min() / max() を使えない古いブラウザは 1 行目だけが効く */
     max-width: var(--content-width);
+    max-width: min(calc(var(--content-width) * var(--table-scale)), max(var(--content-width), var(--table-width)));
     margin: 0 auto;
     padding: 20px;
     background-color: var(--color-bg);
@@ -226,17 +233,9 @@ blockquote.markdown-alert-caution::before   { content: "Caution"; }
 /* =====================================================================
    テーブル
    ===================================================================== */
-/* テーブルのラッパー
-   - 幅は内容に合わせて決まる（max-content）
-   - 最小は本文幅、最大は「本文幅 × --table-scale」とウィンドウ幅の小さい方
-   - 本文の中央を基準に左右対称にはみ出し、上限を超える分は横スクロール
-   （ここでの 100% は本文の幅） */
+/* テーブルのラッパー。表は本文の幅いっぱいに置き、本文からはみ出させない（左右の端が本文とそろう）。
+   広い表は本文のほうを広げて収め（body の max-width）、それでも収まらない分は横スクロール */
 .table-wrap {
-    width: max-content;
-    min-width: 100%;
-    max-width: min(100vw - 40px, 100% * var(--table-scale));
-    margin-left: 50%;
-    transform: translateX(-50%);
     overflow-x: auto;
     margin-bottom: 16px;
 }
@@ -460,6 +459,7 @@ nav.toc.toc-side {
     .replace("__INHERIT_REFS__", &dark_vars(|name, _| format!("        --{name}: inherit;")))
     .replace("__CONTENT_WIDTH__", content_width)
     .replace("__TABLE_SCALE__", &table_scale.to_string())
+    .replace("__TABLE_WIDTH__", &format!("{table_width_em:.1}em"))
 }
 
 /// 明るい色（既定の :root と、ボタンでライトを選んだときの 2 か所で使う）
@@ -564,7 +564,7 @@ mod tests {
 
     #[test]
     fn dark_colors_are_variables_switched_in_body() {
-        let css = gen_mdcss("800px", 1.2);
+        let css = gen_mdcss("800px", 1.2, 0.0);
         assert!(!css.contains("__"), "置き換え忘れ");
         assert!(css.contains("--dark-color-bg: #1b1d21;"), "{css}");
         assert!(css.contains("--color-bg: var(--dark-color-bg);"), "{css}");

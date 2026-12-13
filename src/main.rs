@@ -211,13 +211,13 @@ fn arg_helps() -> Vec<(&'static str, &'static str, &'static str, Option<&'static
         ("width", look,
             tr!("本文の最大幅（既定: 800px。例: 1000, 90%, 60em）", "Maximum width of the body text (default: 800px; e.g. 1000, 90%, 60em)"),
             Some(tr!(
-                "数値だけなら px として扱う。使える単位: px, %, em, rem, vw, ch",
-                "A plain number is treated as px. Units: px, %, em, rem, vw, ch"))),
+                "数値だけなら px として扱う。使える単位: px, %, em, rem, vw, ch。広い表がある文書では、--table-scale の倍率まで広がる。",
+                "A plain number is treated as px. Units: px, %, em, rem, vw, ch. In a document with a wide table, the body text widens up to --table-scale times this width."))),
         ("table_scale", look,
-            tr!("表が本文幅の何倍まで広がれるか（既定: 1.2。1.0〜3.0）", "How far tables may widen relative to the body text (default: 1.2; 1.0-3.0)"),
+            tr!("広い表に合わせて、本文を何倍まで広げるか（既定: 1.2。1.0〜3.0）", "How far the body text may widen to fit a wide table (default: 1.2; 1.0-3.0)"),
             Some(tr!(
-                "内容が多い表だけが広がる。上限を超える分は、表の中で横スクロールする。",
-                "Only tables with a lot of content widen. Anything beyond the limit scrolls horizontally inside the table."))),
+                "表は本文と同じ幅にそろえる。列が多くて収まらない表がある文書だけ、本文をその表に合わせて広げる。上限を超える分は、表の中で横スクロールする。",
+                "Tables are as wide as the body text. Only in a document with a table too wide to fit does the body text widen to fit it. Anything beyond the limit scrolls horizontally inside the table."))),
         ("css", look,
             tr!("追加の CSS ファイルを読み込む（複数指定可）", "Load an extra CSS file (can be repeated)"),
             Some(tr!(
@@ -610,6 +610,8 @@ struct Rendered {
     has_mermaid: bool,
     /// 色を付けたコードを含むか（ハイライトの色の CSS を入れるか）
     has_code: bool,
+    /// いちばん広い表の幅の見積もり（em。表が無ければ 0）。本文より広ければ本文を広げる
+    table_width_em: f64,
     /// 存在するローカル Markdown リンク先
     links: Vec<PathBuf>,
     /// ページの題名（メタデータの title、無ければ最初の # 見出し）
@@ -649,6 +651,7 @@ fn render_markdown(md: &str, src: &Path, base_dir: &Path, opts: &ConvertOptions)
         matches!(e, Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(lang))) if mermaid::is_mermaid(lang))
     });
 
+    let table_width_em = widest_table_em(&raw_events);
     let mut events = transform_events(raw_events);
     let lang = lang::detect(&events);
     let title = meta.and_then(frontmatter::title).or_else(|| first_h1_text(&events));
@@ -674,7 +677,7 @@ fn render_markdown(md: &str, src: &Path, base_dir: &Path, opts: &ConvertOptions)
     push_html(&mut html_out, events.into_iter());
     // 色を付けたコードがあるときだけ、ハイライトの CSS を入れる
     let has_code = html_out.contains("<span class=\"hl-");
-    Rendered { html: html_out, has_math, has_toc, has_mermaid, has_code, links, title, lang }
+    Rendered { html: html_out, has_math, has_toc, has_mermaid, has_code, table_width_em, links, title, lang }
 }
 
 /// 最初の # 見出しの文字（ページの題名に使う）
@@ -864,6 +867,12 @@ fn unique_id(base: &str, used: &mut HashSet<String>) -> String {
 /// 本文の全セルがこの幅（半角換算）以下の列は折り返さない
 const NOWRAP_MAX_WIDTH: usize = 20;
 
+/// コード（`…`）だけのセル（「, 」「 / 」くらいの区切りは可）の列は、この幅まで折り返さない。
+/// `--table-scale <RATIO>` のようなオプション名やパスが、途中で切れないように
+const CODE_NOWRAP_MAX_WIDTH: usize = 32;
+/// 「コードだけのセル」とみなす、コード以外の文字の幅の上限
+const CODE_CELL_MAX_TEXT: usize = 4;
+
 /// 見出しがこの幅（半角換算）以下なら、本文より長くても折り返さない
 const HEADER_NOWRAP_MAX_WIDTH: usize = 10;
 
@@ -871,6 +880,10 @@ const HEADER_NOWRAP_MAX_WIDTH: usize = 10;
 const LONG_COL_MIN_EM: usize = 6;
 const LONG_COL_MAX_EM: usize = 12;
 const LONG_COLS_TOTAL_EM: usize = 36;
+
+/// 表の幅の見積もりに使う、半角 1 文字の幅（em）と、セルの左右の余白（em。CSS の padding 12px × 2）
+const EM_PER_HALF_WIDTH: f64 = 0.55;
+const CELL_PADDING_EM: f64 = 1.5;
 
 /// 表示幅の概算（ASCII は 1、それ以外は 2）
 fn display_width(s: &str) -> usize {
@@ -896,41 +909,105 @@ fn long_column_min_ems(body_widths: &[usize]) -> Vec<Option<usize>> {
     ems
 }
 
-/// テーブル内のセルを自前の <th>/<td> に置き換え、列の内容に合わせて折り返しを調整する
-/// - 本文が短い列は折り返さない（class="nowrap"）。見出しは、短いか本文より短ければ折り返さない
-/// - 本文に長い文がある列は、細く潰れて縦に長くならないよう最小幅を付ける
-fn rewrite_table_cells<'a>(
-    body: Vec<Event<'a>>,
-    aligns: &[pulldown_cmark::Alignment],
-) -> Vec<Event<'a>> {
-    // 1パス目: 列ごとの見出しの表示幅と、本文の最大表示幅を求める
-    let mut head_widths = vec![0usize; aligns.len()];
-    let mut body_widths = vec![0usize; aligns.len()];
-    let (mut col, mut cur, mut in_head) = (0usize, 0usize, false);
-    for ev in &body {
+/// 表の列ごとの折り返しと最小幅、表の幅の見積もり
+struct TableLayout {
+    /// 本文のセルを折り返さない列
+    td_nowrap: Vec<bool>,
+    /// 見出しのセルを折り返さない列
+    th_nowrap: Vec<bool>,
+    /// 長い文の列の最小幅（em）
+    min_ems: Vec<Option<usize>>,
+    /// 長い文の列を最小幅まで折り返したときの表の幅（em）。本文より広ければ、本文をこの幅まで広げる
+    width_em: f64,
+}
+
+/// 表の中身（Table の開始・終了の間のイベント）から、列の折り返しと表の幅を決める
+fn table_layout(body: &[Event], ncols: usize) -> TableLayout {
+    // 列ごとの見出しの表示幅、本文の最大表示幅、本文のセルのうちコード以外の文字の最大幅
+    let mut head_widths = vec![0usize; ncols];
+    let mut body_widths = vec![0usize; ncols];
+    let mut text_widths = vec![0usize; ncols];
+    let (mut col, mut cur, mut cur_text, mut in_head) = (0usize, 0usize, 0usize, false);
+    for ev in body {
         match ev {
             Event::Start(Tag::TableHead) => (col, in_head) = (0, true),
             Event::End(TagEnd::TableHead) => in_head = false,
             Event::Start(Tag::TableRow) => col = 0,
-            Event::Start(Tag::TableCell) => cur = 0,
-            Event::Text(t) | Event::Code(t) => cur += display_width(t),
+            Event::Start(Tag::TableCell) => (cur, cur_text) = (0, 0),
+            Event::Text(t) => {
+                cur += display_width(t);
+                cur_text += display_width(t);
+            }
+            Event::Code(t) => cur += display_width(t),
             Event::End(TagEnd::TableCell) => {
-                let widths = if in_head { &mut head_widths } else { &mut body_widths };
-                if let Some(w) = widths.get_mut(col) {
-                    *w = (*w).max(cur);
+                if col < ncols {
+                    if in_head {
+                        head_widths[col] = head_widths[col].max(cur);
+                    } else {
+                        body_widths[col] = body_widths[col].max(cur);
+                        text_widths[col] = text_widths[col].max(cur_text);
+                    }
                 }
                 col += 1;
             }
             _ => {}
         }
     }
-    let td_nowrap: Vec<bool> = body_widths.iter().map(|&w| w <= NOWRAP_MAX_WIDTH).collect();
+    let td_nowrap: Vec<bool> = body_widths
+        .iter()
+        .zip(&text_widths)
+        .map(|(&w, &t)| w <= NOWRAP_MAX_WIDTH || (w <= CODE_NOWRAP_MAX_WIDTH && t <= CODE_CELL_MAX_TEXT))
+        .collect();
     let th_nowrap: Vec<bool> = head_widths
         .iter()
         .zip(&body_widths)
-        .map(|(&h, &b)| b <= NOWRAP_MAX_WIDTH && h <= b.max(HEADER_NOWRAP_MAX_WIDTH))
+        .zip(&td_nowrap)
+        .map(|((&h, &b), &nowrap)| nowrap && h <= b.max(HEADER_NOWRAP_MAX_WIDTH))
         .collect();
-    let min_ems = long_column_min_ems(&body_widths);
+    // 折り返さない列には最小幅を付けない（幅 0 として渡す）
+    let long_widths: Vec<usize> =
+        body_widths.iter().zip(&td_nowrap).map(|(&w, &nowrap)| if nowrap { 0 } else { w }).collect();
+    let min_ems = long_column_min_ems(&long_widths);
+    let width_em = (0..ncols)
+        .map(|c| {
+            let content = match min_ems[c] {
+                Some(em) => em as f64,
+                None if th_nowrap[c] => body_widths[c].max(head_widths[c]) as f64 * EM_PER_HALF_WIDTH,
+                None => body_widths[c] as f64 * EM_PER_HALF_WIDTH,
+            };
+            content + CELL_PADDING_EM
+        })
+        .sum();
+    TableLayout { td_nowrap, th_nowrap, min_ems, width_em }
+}
+
+/// 文書の中でいちばん広い表の幅の見積もり（em）。表が無ければ 0
+fn widest_table_em(events: &[Event]) -> f64 {
+    let mut widest = 0.0f64;
+    let mut i = 0;
+    while i < events.len() {
+        if let Event::Start(Tag::Table(aligns)) = &events[i] {
+            let end = events[i..]
+                .iter()
+                .position(|e| matches!(e, Event::End(TagEnd::Table)))
+                .map_or(events.len(), |p| i + p);
+            widest = widest.max(table_layout(&events[i + 1..end], aligns.len()).width_em);
+            i = end;
+        }
+        i += 1;
+    }
+    widest
+}
+
+/// テーブル内のセルを自前の <th>/<td> に置き換え、列の内容に合わせて折り返しを調整する
+/// - 本文が短い列（コードだけの列は少し長くても）は折り返さない（class="nowrap"）。
+///   見出しは、短いか本文より短ければ折り返さない
+/// - 本文に長い文がある列は、細く潰れて縦に長くならないよう最小幅を付ける
+fn rewrite_table_cells<'a>(
+    body: Vec<Event<'a>>,
+    aligns: &[pulldown_cmark::Alignment],
+) -> Vec<Event<'a>> {
+    let TableLayout { td_nowrap, th_nowrap, min_ems, .. } = table_layout(&body, aligns.len());
 
     // 2パス目: セルの開始・終了タグを差し替える
     let mut out = Vec::with_capacity(body.len());
@@ -1224,7 +1301,7 @@ fn convert_md(target: &Path, opts: &ConvertOptions) -> MyResult<Vec<PathBuf>> {
     let rendered = render_markdown(&markdownstr, target, base_dir, opts);
 
     // CSS は 既定 → コードの色（コードがあるときだけ）→ --css の順。後のものが優先される
-    let mut mdcss = mycss::gen_mdcss(&opts.width, opts.table_scale);
+    let mut mdcss = mycss::gen_mdcss(&opts.width, opts.table_scale, rendered.table_width_em);
     if rendered.has_code {
         mdcss.push_str(highlight::css());
     }
@@ -1285,6 +1362,42 @@ mod tests {
         assert_eq!(long_column_min_ems(&[21]), vec![Some(6)]);
         // 合計が 36em を超えるときは縮める
         assert_eq!(long_column_min_ems(&[100; 4]), vec![Some(9); 4]);
+    }
+
+    /// Markdown の最初の表の TableLayout
+    fn layout_of(md: &str) -> TableLayout {
+        let events = parse_markdown(md);
+        let start = events.iter().position(|e| matches!(e, Event::Start(Tag::Table(_)))).unwrap();
+        let end = events.iter().position(|e| matches!(e, Event::End(TagEnd::Table))).unwrap();
+        let Event::Start(Tag::Table(aligns)) = &events[start] else { unreachable!() };
+        table_layout(&events[start + 1..end], aligns.len())
+    }
+
+    #[test]
+    fn code_only_columns_do_not_wrap() {
+        // コードだけの列（「, 」の区切りは可）は 20 文字を超えても折り返さず、最小幅も付けない
+        let md = "| オプション | 説明 |\n|---|---|\n| `-e`, `--embed-images` | ローカル画像を base64 で HTML に埋め込む。少し長めの説明文 |\n| `--table-scale <RATIO>` | 広い表に合わせて本文を広げる |\n";
+        let l = layout_of(md);
+        assert_eq!(l.td_nowrap, vec![true, false]);
+        assert_eq!(l.th_nowrap, vec![true, false]);
+        assert_eq!(l.min_ems[0], None);
+        assert!(l.min_ems[1].is_some());
+        // 文章の列は、同じ長さでもコードでなければ折り返す
+        let md = "| a | b |\n|---|---|\n| 説明の文章が少し長い列です | x |\n";
+        assert_eq!(layout_of(md).td_nowrap, vec![false, true]);
+    }
+
+    #[test]
+    fn widest_table_decides_body_width() {
+        // 列の少ない表は本文幅（800px = 50em）に収まる見積もり、列の多い表は超える見積もりになる
+        let narrow = "| ID | 内容 |\n|---|---|\n| D-1 | 短い |\n";
+        assert!(widest_table_em(&parse_markdown(narrow)) < 50.0);
+        let head = format!("|{}\n|{}\n", " 列名 |".repeat(12), "---|".repeat(12));
+        let wide = format!("{head}|{}\n", " 12345.678 |".repeat(12));
+        let em = widest_table_em(&parse_markdown(&wide));
+        assert!(em > 50.0, "{em}");
+        // 表が無ければ 0（本文は広げない）
+        assert_eq!(widest_table_em(&parse_markdown("本文だけ")), 0.0);
     }
 
     #[test]

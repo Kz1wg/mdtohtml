@@ -7,7 +7,7 @@ The CSS is embedded in the output, so each generated file can be opened directly
 
 **See the [examples](https://kz1wg.github.io/mdtohtml/en/index.html) for what the output looks like.** They are a set of linked specs and design notes, converted with a single `mdtohtml -r --toc index.md`.
 
-[![Output of mdtohtml: a table of contents fixed on the left, a note, and a table wider than the body text](docs/images/screenshot.png)](https://kz1wg.github.io/mdtohtml/en/index.html)
+[![Output of mdtohtml: a table of contents fixed on the left, a note, and a table aligned with the body text](docs/images/screenshot.png)](https://kz1wg.github.io/mdtohtml/en/index.html)
 
 ## Philosophy
 
@@ -19,7 +19,7 @@ mdtohtml turns that Markdown into **HTML that people can read easily and underst
 When you develop with AI, the intended workflow is: whenever the AI writes or edits Markdown, convert it with mdtohtml and read the HTML.
 It is built on these principles:
 
-- **Readability comes first**: tables widen to fit their content, short columns do not wrap, a table of contents gives an overview, and math and diagrams are rendered
+- **Readability comes first**: tables line up with the body text, which widens when a table has many columns; short columns do not wrap, a table of contents gives an overview, and math and diagrams are rendered
 - **Keep documents connected**: development documents link to each other, from specs to design notes to decisions. With `-r`, you give one entry document and mdtohtml converts everything it links to and rewrites the links to `.html`. You can click through the documents in a browser, like a small documentation site ([more](#link-conversion--l---r))
 - **One self-contained file**: open it in a browser and read. No server and no configuration file. With `-e` and `--offline`, images, math, and diagrams all fit into a single shareable file
 - **One command is enough**: the defaults already produce readable HTML. Add options only when you need them
@@ -114,7 +114,7 @@ Supported extensions are `.md`, `.markdown`, and `.mdown`.
 | `-l`, `--md-links` | Rewrite links to Markdown files so they point to the `.html` files |
 | `-r`, `--recursive` | Also convert the Markdown files that are linked to (implies `-l`) |
 | `--width <WIDTH>` | Maximum width of the body text (default `800px`). A plain number is treated as px; values such as `90%` or `60em` also work |
-| `--table-scale <RATIO>` | How far tables may extend beyond the body width (default `1.2`, range 1.0–3.0) |
+| `--table-scale <RATIO>` | How far the body text may widen to fit a wide table (default `1.2`, range 1.0–3.0) |
 | `--css <FILE>` | Load an extra CSS file to override colors and other styles (can be repeated) |
 | `--theme <MODE>` | Colors when the page is opened: `auto` (default, follows the viewer's OS), `light`, or `dark`. The buttons on the page can still switch them, and printing is always light |
 | `-h` | Show a short summary of the help |
@@ -223,8 +223,8 @@ See the [Mermaid documentation](https://mermaid.js.org/intro/) for the syntax.
 
 ## Display
 
-- **Tables**: a table with a lot of content extends beyond the body text, up to 1.2 times its width. Anything wider scrolls horizontally inside the table
-- **Short columns**: columns that only hold short values, such as IDs or statuses, stay on one line instead of wrapping. If only the header is long, the header wraps instead
+- **Tables**: tables are as wide as the body text, so their edges line up with it. Only in a document with a table that has too many columns to fit does the body text widen to fit it (up to 1.2 times the default width). Anything wider scrolls horizontally inside the table
+- **Short columns**: columns that only hold short values, such as IDs or statuses, stay on one line instead of wrapping, and so do columns with only code, such as option names or paths, even if they are a little longer. If only the header is long, the header wraps instead
 - **Long-text columns**: columns with long values, such as descriptions, keep a reasonable width instead of being squeezed into a tall, narrow strip
 - **Heading links**: when a `#heading` link is followed, the target heading is briefly highlighted
 - **Dark mode**: the buttons at the top right of the page (above the table of contents when it is shown on the left) switch between Auto ◐, Light ☀, and Dark ☾. Auto (the default) follows the OS setting at the time you view the page, so a file converted at night shows in light colors in the morning. To open in Light or Dark regardless of the OS, convert with `--theme light` or `--theme dark`. The choice made with the buttons is not remembered; reopening the page goes back to the initial colors. Switching uses no JavaScript. Code blocks switch to a dark color theme as well, and Mermaid diagrams keep their light colors inside a white frame
@@ -236,7 +236,7 @@ See the [Mermaid documentation](https://mermaid.js.org/intro/) for the syntax.
 - **Front matter**: shown as a small table above the body text, instead of turning into a horizontal rule and a large heading
 - **Page title**: the browser tab shows `title:` from the front matter, or the first `#` heading (the file name if neither exists)
 - **Table of contents (`--toc`)**: a table of contents of the `##` and `###` headings is placed right after the first `#` heading
-  - When there is room to the left of the body text, it stays fixed on the left and highlights the section you are reading. It keeps clear of tables that extend beyond the body text
+  - When there is room to the left of the body text, it stays fixed on the left and highlights the section you are reading. It keeps clear of the body text, even when the body widens for a wide table
   - On narrow screens and when printing, it is shown in a box above the body text
 
 ## Link conversion (`-l` / `-r`)

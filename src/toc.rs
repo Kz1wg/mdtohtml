@@ -142,15 +142,12 @@ document.addEventListener("DOMContentLoaded", function () {
   var heads = links.map(function (a) {
     return document.getElementById(a.getAttribute("href").slice(1));
   });
-  var tables = Array.prototype.slice.call(document.querySelectorAll(".table-wrap"));
   var toggle = document.querySelector(".theme-toggle");
   var WIDTH = 230, MIN_WIDTH = 180, GAP = 24, MIN_LEFT = 16;
-  // 本文の左に目次が入る余白があるときだけ、左側に固定する。
-  // 表は本文より左にはみ出すことがあるので、いちばん左まで出る表の左端を本文の端とみなす。
+  // 本文の左に目次が入る余白があるときだけ、左側に固定する（表は本文からはみ出さないので、本文の左端を見ればよい）。
   // 余白が少し足りないときは、目次の幅を MIN_WIDTH まで縮めて収める
   function layout() {
     var free = document.body.getBoundingClientRect().left;
-    tables.forEach(function (t) { free = Math.min(free, t.getBoundingClientRect().left); });
     var width = Math.min(WIDTH, free - GAP - MIN_LEFT);
     var side = width >= MIN_WIDTH;
     nav.classList.toggle("toc-side", side);
