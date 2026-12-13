@@ -143,6 +143,7 @@ document.addEventListener("DOMContentLoaded", function () {
     return document.getElementById(a.getAttribute("href").slice(1));
   });
   var tables = Array.prototype.slice.call(document.querySelectorAll(".table-wrap"));
+  var toggle = document.querySelector(".theme-toggle");
   var WIDTH = 230, MIN_WIDTH = 180, GAP = 24, MIN_LEFT = 16;
   // 本文の左に目次が入る余白があるときだけ、左側に固定する。
   // 表は本文より左にはみ出すことがあるので、いちばん左まで出る表の左端を本文の端とみなす。
@@ -155,6 +156,11 @@ document.addEventListener("DOMContentLoaded", function () {
     nav.classList.toggle("toc-side", side);
     nav.style.left = side ? (free - width - GAP) + "px" : "";
     nav.style.width = side ? width + "px" : "";
+    // 表示の色の切り替えボタンは、目次が左にあるときは目次の上に置く（目次はその分下げる。CSS の .beside-toc）
+    if (toggle) {
+      toggle.classList.toggle("beside-toc", side);
+      toggle.style.left = nav.style.left;
+    }
   }
   // 画面上部を過ぎた最後の見出しを「今読んでいる節」とする
   function highlight() {

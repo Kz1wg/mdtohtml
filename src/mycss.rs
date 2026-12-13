@@ -59,6 +59,11 @@ __DARK_REFS__    }
     opacity: 0.75;
 }
 .theme-toggle:hover, .theme-toggle:focus-within { opacity: 1; }
+/* 目次が左に固定されているときは、目次の上に置く（左の位置は目次のスクリプトが設定） */
+.theme-toggle.beside-toc {
+    top: 16px;
+    right: auto;
+}
 /* ラジオボタンそのものは見えなくし（キーボードでは選べる）、ラベルをボタンに見せる */
 .theme-toggle input {
     position: absolute;
@@ -404,7 +409,9 @@ nav.toc .toc-title {
     margin-bottom: 6px;
 }
 nav.toc ul { list-style: none; margin: 0; padding-left: 0; }
-nav.toc ul ul { padding-left: 1em; }
+/* 左の線は 1 本にそろえ、H3 は文字だけを下げる（リストごと下げると線が段々になる） */
+nav.toc ul ul { padding-left: 0; }
+nav.toc ul ul a { padding-left: calc(10px + 1em); }
 nav.toc a {
     display: block;
     padding: 3px 10px;
@@ -426,6 +433,13 @@ nav.toc.toc-side {
     padding: 0;
     background: transparent;
     border: none;
+}
+/* 表示の色の切り替えボタンを目次の上に置いたときは、その分だけ目次を下げる（印刷では目次を固定しないので画面だけ） */
+@media screen {
+    body:has(.theme-toggle.beside-toc) nav.toc.toc-side {
+        top: 60px;
+        max-height: calc(100vh - 84px);
+    }
 }
 /* 印刷では左に固定せず、本文の上の目次として出す */
 @media print {
