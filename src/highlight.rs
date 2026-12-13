@@ -1,8 +1,15 @@
-use syntect::easy::HighlightLines;
+//! コードブロックのシンタックスハイライト。
+//!
+//! 色は HTML に直接書かず、CSS のクラス（hl-…）で付ける。CSS は css() が返す
+//! Solarized の明るいテーマと、OS がダークモードのときだけ使う暗いテーマの差分。
+//! Solarized は強調の色が明暗で共通なので、暗いテーマで違うのは地の文字やコメントの色だけ。
+
 use std::sync::OnceLock;
-use syntect::highlighting::{Theme, ThemeSet};
-use syntect::html::{styled_line_to_highlighted_html, IncludeBackground};
+use syntect::highlighting::ThemeSet;
+use syntect::html::{css_for_theme_with_class_style, ClassStyle, ClassedHTMLGenerator};
 use syntect::parsing::SyntaxSet;
+
+const CLASS_STYLE: ClassStyle = ClassStyle::SpacedPrefixed { prefix: "hl-" };
 
 /// Markdown のコードブロック言語名を syntect が認識できる名前に正規化する
 fn normalize_lang(lang: &str) -> String {
@@ -32,42 +39,105 @@ fn normalize_lang(lang: &str) -> String {
     }
 }
 
-/// コードとその言語名を受け取り、ハイライト済みの HTML 文字列を返す。
-/// 認識できない言語の場合はプレーンな `<pre><code>` ブロックにフォールバックする。
-pub fn highlight_code(code: &str, lang: &str) -> String {
-    // 構文定義とテーマの読み込みは重いので、プロセス内で1回だけ行う
+/// 構文定義の読み込みは重いので、プロセス内で1回だけ行う
+fn syntax_set() -> &'static SyntaxSet {
     static SYNTAX_SET: OnceLock<SyntaxSet> = OnceLock::new();
-    static THEME: OnceLock<Theme> = OnceLock::new();
-    let ss = SYNTAX_SET.get_or_init(SyntaxSet::load_defaults_newlines);
-    // テーマ: "base16-ocean.dark" / "base16-eighties.dark" / "Solarized (dark)" 等から選択
-    let theme = THEME.get_or_init(|| {
-        ThemeSet::load_defaults()
-            .themes
-            .remove("Solarized (light)")
-            .expect("組み込みテーマが見つかりません")
-    });
+    SYNTAX_SET.get_or_init(SyntaxSet::load_defaults_newlines)
+}
 
+/// コードとその言語名を受け取り、ハイライト済みの HTML 文字列を返す。
+/// 認識できない言語の場合は、色を付けずにそのまま出す。
+pub fn highlight_code(code: &str, lang: &str) -> String {
+    let ss = syntax_set();
     let norm = normalize_lang(lang);
     let syntax = ss
         .find_syntax_by_name(&norm)
         .or_else(|| ss.find_syntax_by_extension(&norm))
         .unwrap_or_else(|| ss.find_syntax_plain_text());
-
-    let mut hl = HighlightLines::new(syntax, theme);
-    let mut html = String::from("<pre><code>");
-
-    for line in syntect::util::LinesWithEndings::from(code) {
-        match hl.highlight_line(line, ss) {
-            Ok(ranges) => {
-                match styled_line_to_highlighted_html(&ranges[..], IncludeBackground::No) {
-                    Ok(line_html) => html.push_str(&line_html),
-                    Err(_) => html.push_str(&crate::escape_html(line)),
-                }
-            }
-            Err(_) => html.push_str(&crate::escape_html(line)),
-        }
+    if syntax.name == ss.find_syntax_plain_text().name {
+        // 色を付けない（ハイライトの CSS も要らない）
+        return format!("<pre><code>{}</code></pre>", crate::escape_html(code));
     }
 
-    html.push_str("</code></pre>");
-    html
+    let mut generator = ClassedHTMLGenerator::new_with_class_style(syntax, ss, CLASS_STYLE);
+    for line in syntect::util::LinesWithEndings::from(code) {
+        if generator.parse_html_for_line_which_includes_newline(line).is_err() {
+            // 解釈できなかったときは、色を付けずにそのまま出す
+            return format!("<pre><code>{}</code></pre>", crate::escape_html(code));
+        }
+    }
+    format!("<pre><code>{}</code></pre>", generator.finalize())
+}
+
+/// ハイライトの色の CSS（コードを含む文書にだけ入れる）。
+/// 明るいテーマ全体と、ダークモードのときだけ使う暗いテーマの差分。
+/// 地の色と背景は本文の CSS（--color-code-text / --color-code-bg）で決めるので、.hl-code は除く
+pub fn css() -> &'static str {
+    static CSS: OnceLock<String> = OnceLock::new();
+    CSS.get_or_init(|| {
+        let themes = ThemeSet::load_defaults();
+        let rules = |name: &str| {
+            let css = css_for_theme_with_class_style(&themes.themes[name], CLASS_STYLE)
+                .expect("組み込みテーマを CSS にできません");
+            css_rules(&css)
+        };
+        let light = rules("Solarized (light)");
+        let dark = rules("Solarized (dark)");
+        let mut out = String::new();
+        for (sel, body) in &light {
+            out.push_str(&format!("{sel} {{ {body} }}\n"));
+        }
+        out.push_str("@media screen and (prefers-color-scheme: dark) {\n");
+        for (sel, body) in dark.iter().filter(|r| !light.contains(r)) {
+            out.push_str(&format!("    {sel} {{ {body} }}\n"));
+        }
+        out.push_str("}\n");
+        out
+    })
+}
+
+/// CSS を (セレクタ, 中身) の並びにする。コメントと .hl-code（地の色・背景）は除く
+fn css_rules(css: &str) -> Vec<(String, String)> {
+    let mut text = String::new();
+    let mut rest = css;
+    while let Some(i) = rest.find("/*") {
+        text.push_str(&rest[..i]);
+        rest = rest[i..].find("*/").map_or("", |j| &rest[i + j + 2..]);
+    }
+    text.push_str(rest);
+    text.split('}')
+        .filter_map(|r| {
+            let (sel, body) = r.split_once('{')?;
+            let sel = sel.split_whitespace().collect::<Vec<_>>().join(" ");
+            let body = body.split_whitespace().collect::<Vec<_>>().join(" ");
+            (!sel.is_empty() && sel != ".hl-code").then_some((sel, body))
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn highlights_with_classes() {
+        let html = highlight_code("fn main() {}\n", "rust");
+        assert!(html.starts_with("<pre><code><span class=\"hl-source hl-rust\">"), "{html}");
+        assert!(!html.contains("style="), "{html}");
+        // 知らない言語・言語の指定なしは、エスケープしたテキストを色を付けずに出す
+        assert_eq!(highlight_code("<b>&</b>\n", "unknown-lang"), "<pre><code>&lt;b&gt;&amp;&lt;/b&gt;\n</code></pre>");
+        assert_eq!(highlight_code("a\n", ""), "<pre><code>a\n</code></pre>");
+    }
+
+    #[test]
+    fn css_has_light_rules_and_dark_differences() {
+        let css = css();
+        assert!(css.contains(".hl-comment"), "{css}");
+        assert!(!css.contains(".hl-code {"), "{css}");
+        let (light, dark) = css.split_once("@media").unwrap();
+        // 暗いテーマはコメントの色などが違う。強調の色（キーワードの緑など）は共通なので入れない
+        assert!(dark.contains(".hl-comment"), "{dark}");
+        assert!(dark.matches('{').count() < 20, "{dark}");
+        assert!(light.matches('{').count() > 80, "{light}");
+    }
 }

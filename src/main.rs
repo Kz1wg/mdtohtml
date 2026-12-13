@@ -518,6 +518,8 @@ struct Rendered {
     has_toc: bool,
     /// Mermaid の図を含むか（Mermaid を読み込むか）
     has_mermaid: bool,
+    /// 色を付けたコードを含むか（ハイライトの色の CSS を入れるか）
+    has_code: bool,
     /// 存在するローカル Markdown リンク先
     links: Vec<PathBuf>,
     /// ページの題名（メタデータの title、無ければ最初の # 見出し）
@@ -580,7 +582,9 @@ fn render_markdown(md: &str, src: &Path, base_dir: &Path, opts: &ConvertOptions)
 
     let mut html_out = String::new();
     push_html(&mut html_out, events.into_iter());
-    Rendered { html: html_out, has_math, has_toc, has_mermaid, links, title, lang }
+    // 色を付けたコードがあるときだけ、ハイライトの CSS を入れる
+    let has_code = html_out.contains("<span class=\"hl-");
+    Rendered { html: html_out, has_math, has_toc, has_mermaid, has_code, links, title, lang }
 }
 
 /// 最初の # 見出しの文字（ページの題名に使う）
@@ -1114,16 +1118,6 @@ fn escape_html(s: &str) -> String {
 // ── ファイル変換 ─────────────────────────────────────────────────────────────
 
 fn convert_md(target: &Path, opts: &ConvertOptions) -> MyResult<Vec<PathBuf>> {
-    let mut mdcss = mycss::gen_mdcss(&opts.width, opts.table_scale);
-    for css in &opts.extra_css {
-        let user_css = fs::read_to_string(css)
-            .map_err(|e| tr!(
-                format!("CSS ファイルを読めません [{}]: {e}", css.display()),
-                format!("Cannot read CSS file [{}]: {e}", css.display())
-            ))?;
-        mdcss.push_str(&format!("\n/* ---- 追加 CSS: {} ---- */\n", css.display()));
-        mdcss.push_str(&user_css);
-    }
     let markdownstr = fs::read_to_string(target)?;
 
     // 出力先パスを組み立て
@@ -1138,6 +1132,21 @@ fn convert_md(target: &Path, opts: &ConvertOptions) -> MyResult<Vec<PathBuf>> {
 
     let base_dir = target.parent().unwrap_or_else(|| Path::new("."));
     let rendered = render_markdown(&markdownstr, target, base_dir, opts);
+
+    // CSS は 既定 → コードの色（コードがあるときだけ）→ --css の順。後のものが優先される
+    let mut mdcss = mycss::gen_mdcss(&opts.width, opts.table_scale);
+    if rendered.has_code {
+        mdcss.push_str(highlight::css());
+    }
+    for css in &opts.extra_css {
+        let user_css = fs::read_to_string(css)
+            .map_err(|e| tr!(
+                format!("CSS ファイルを読めません [{}]: {e}", css.display()),
+                format!("Cannot read CSS file [{}]: {e}", css.display())
+            ))?;
+        mdcss.push_str(&format!("\n/* ---- 追加 CSS: {} ---- */\n", css.display()));
+        mdcss.push_str(&user_css);
+    }
 
     let markup = html! {
         (DOCTYPE)

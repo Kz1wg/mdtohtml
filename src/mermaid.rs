@@ -26,7 +26,7 @@ const RENDER_SCRIPT: &str = r##"document.addEventListener("DOMContentLoaded", fu
     securityLevel: "strict",
     theme: "base",
     themeVariables: {
-      fontFamily: "'Segoe UI', Arial, sans-serif",
+      fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif",
       primaryColor: "#eaf3fb",
       primaryBorderColor: "#3498db",
       primaryTextColor: "#2c3e50",

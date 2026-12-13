@@ -1,5 +1,6 @@
 /// CSS を文字列として返す。
 /// 色のカスタマイズは冒頭の `:root { --変数名: 値; }` を編集するだけでOK。
+/// OS がダークモードのときは、その後の @media の中の色を使う（印刷は常に明るい色）。
 pub fn gen_mdcss(content_width: &str, table_scale: f64) -> String {
     r#"
 /* =====================================================================
@@ -10,6 +11,9 @@ pub fn gen_mdcss(content_width: &str, table_scale: f64) -> String {
     --content-width:      __CONTENT_WIDTH__;
     /* テーブルが本文幅の何倍まで広がれるか（--table-scale オプションで変更） */
     --table-scale:        __TABLE_SCALE__;
+
+    /* ブラウザが描く部分（スクロールバーなど）も、ダークモードに合わせる */
+    color-scheme: light dark;
 
     /* ページ */
     --color-bg:           #f5f5f5;
@@ -25,6 +29,9 @@ pub fn gen_mdcss(content_width: &str, table_scale: f64) -> String {
     /* 区切り線・ボーダー */
     --color-border:       #dddddd;
 
+    /* 目次の枠・チェックボックスの地の色 */
+    --color-panel-bg:     #ffffff;
+
     /* テーブル */
     --color-th-bg:        #3498db;
     --color-th-text:      #ffffff;
@@ -33,8 +40,12 @@ pub fn gen_mdcss(content_width: &str, table_scale: f64) -> String {
     /* 引用 */
     --color-blockquote:   #3498db;
 
-    /* コードブロック背景（syntect が inline style を生成するため参考値） */
-    --color-code-bg:      #ede8db;   /* base16-ocean.dark の背景色 */
+    /* コードブロック（色の付かない文字と背景。キーワードなどの色はハイライトの CSS で付ける） */
+    --color-code-bg:      #ede8db;
+    --color-code-text:    #657b83;   /* Solarized (light) の地の文字の色 */
+
+    /* Mermaid の図の背景（図の配色は明るい色なので、ダークモードでも明るいままにする） */
+    --color-diagram-bg:   #ffffff;
 
     /* インラインコード */
     --color-inline-code-bg:     #eef3f8;   /* 淡いブルーグレー */
@@ -54,6 +65,41 @@ pub fn gen_mdcss(content_width: &str, table_scale: f64) -> String {
     --color-alert-important:  #8250df;
     --color-alert-warning:    #9a6700;
     --color-alert-caution:    #cf222e;
+}
+
+/* =====================================================================
+   ダークモード（OS の設定に合わせる）。印刷は明るい色のまま
+   ===================================================================== */
+@media screen and (prefers-color-scheme: dark) {
+    :root {
+        --color-bg:           #1b1d21;
+        --color-text:         #d4d7dc;
+        --color-text-muted:   #a0a6ad;
+        --color-heading:      #a9cdeb;
+        --color-link:         #5dade2;
+        --color-border:       #3a3f46;
+        --color-panel-bg:     #23262b;
+        --color-th-bg:        #1f5f8b;
+        --color-th-text:      #ffffff;
+        --color-tr-even:      #22252a;
+        --color-blockquote:   #5dade2;
+        --color-code-bg:      #002b36;   /* Solarized (dark) */
+        --color-code-text:    #839496;
+        --color-inline-code-bg:     #263445;
+        --color-inline-code-text:   #a9cdeb;
+        --color-inline-code-border: #34475c;
+        --color-checkbox:         #2ea043;
+        --color-checkbox-border:  #8b949e;
+        --color-target-flash:     rgba(93, 173, 226, 0.25);
+        --color-alert-note:       #4493f8;
+        --color-alert-tip:        #3fb950;
+        --color-alert-important:  #ab7df8;
+        --color-alert-warning:    #d29922;
+        --color-alert-caution:    #f85149;
+    }
+}
+@media print {
+    :root { color-scheme: light; }
 }
 
 /* =====================================================================
@@ -134,7 +180,7 @@ input[type="checkbox"] {
     vertical-align: -0.15em;
     border: 2px solid var(--color-checkbox-border);
     border-radius: 3px;
-    background: #ffffff center / 85% no-repeat;
+    background: var(--color-panel-bg) center / 85% no-repeat;
     print-color-adjust: exact;          /* 印刷時も色を残す */
     -webkit-print-color-adjust: exact;
 }
@@ -236,6 +282,7 @@ tr:nth-child(even) {
 pre {
     background-color: var(--color-code-bg);
     border-radius: 6px;
+    color: var(--color-code-text);
     padding: 0;          /* syntect の <pre> に余白を付けない（二重余白防止） */
     overflow: auto;
     margin-bottom: 16px;
@@ -248,7 +295,7 @@ pre code {
     font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
     font-size: 0.9em;
     line-height: 1.5;
-    /* 色は syntect の inline style が上書きするため不要 */
+    /* キーワードなどの色はハイライトの CSS（hl-…）で付ける */
 }
 
 /* インラインコード（コードブロック外） */
@@ -277,7 +324,8 @@ pre code {
    描画後（data-processed が付く）は図を中央に置く
    ===================================================================== */
 pre.mermaid {
-    background-color: #ffffff;
+    background-color: var(--color-diagram-bg);
+    color: #333333;      /* 描画前のコードも、明るい背景で読める色にする */
     border: 1px solid var(--color-border);
     border-radius: 6px;
     padding: 16px;
@@ -354,7 +402,7 @@ pre.front-matter { font-size: 0.85em; }
    .toc-side を付けて左側に固定する（位置と幅もスクリプトが設定）
    ===================================================================== */
 nav.toc {
-    background: #ffffff;
+    background: var(--color-panel-bg);
     border: 1px solid var(--color-border);
     border-radius: 6px;
     padding: 12px 16px;
