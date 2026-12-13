@@ -48,7 +48,7 @@ fn hanging_indent(line: &str) -> usize {
 const LOOKBACK: usize = 20;
 
 /// tokens[k - 1] と tokens[k] の間で切りやすさ。
-/// 2: 句読点・閉じ括弧の後、開き括弧の前
+/// 2: 句読点・閉じ括弧・中黒の後、開き括弧の前
 /// 1: 空白の前後、英数字と日本語の境目、ひらがなの後に漢字・カタカナが続く所（「設定を｜固定」）
 /// 0: それ以外（言葉の途中など）
 fn break_rank(prev: &str, next: &str) -> u8 {
@@ -57,7 +57,7 @@ fn break_rank(prev: &str, next: &str) -> u8 {
     let hiragana = |c: char| ('\u{3041}'..='\u{309F}').contains(&c);
     let kanji_or_katakana =
         |c: char| ('\u{4E00}'..='\u{9FFF}').contains(&c) || ('\u{30A1}'..='\u{30FA}').contains(&c);
-    if "、。）」』".contains(p) || no_line_end(n) {
+    if "、。）」』・".contains(p) || no_line_end(n) {
         2
     } else if p == ' ' || n == ' ' || p.is_ascii() != n.is_ascii() || (hiragana(p) && kanji_or_katakana(n)) {
         1
