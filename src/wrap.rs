@@ -8,10 +8,22 @@
 //! - 「- 」で始まる箇条書きは、「- 」の後の文字にそろえる
 //! - 「コマンド  説明」のように 2 つ以上の空白で区切った行は、説明の始まりにそろえる
 //! - それ以外は、元の行の先頭の空白と同じだけ下げる
+//!
+//! 途中で切りたくない記法の例（`> [!NOTE]`、`## Heading {#id}`）は、空白の代わりに
+//! NBSP（U+00A0）でつないでおく。NBSP は英数字の続きの一部として扱って切らず、
+//! 折り返した後に普通の空白に戻す。
 
-/// 表示幅の概算（ASCII は 1、それ以外は 2）
+/// 切らない空白
+const NBSP: char = '\u{A0}';
+
+/// 英数字の続き（単語）の一部とみなす文字
+fn word_char(c: char) -> bool {
+    (c.is_ascii() && c != ' ') || c == NBSP
+}
+
+/// 表示幅の概算（ASCII と NBSP は 1、それ以外は 2）
 fn width(s: &str) -> usize {
-    s.chars().map(|c| if c.is_ascii() { 1 } else { 2 }).sum()
+    s.chars().map(|c| if c.is_ascii() || c == NBSP { 1 } else { 2 }).sum()
 }
 
 /// 行頭に置かない文字（句読点・閉じ括弧など）
@@ -26,7 +38,7 @@ fn no_line_end(c: char) -> bool {
 
 /// 各行を width 桁に収まるよう折り返す（行の区切り \n はそのまま残す）
 pub fn wrap(text: &str, max: usize) -> String {
-    text.split('\n').map(|line| wrap_line(line, max)).collect::<Vec<_>>().join("\n")
+    text.split('\n').map(|line| wrap_line(line, max)).collect::<Vec<_>>().join("\n").replace(NBSP, " ")
 }
 
 /// 続きの行の字下げ（桁数）
@@ -79,8 +91,8 @@ fn wrap_line(line: &str, max: usize) -> String {
     while let Some(c) = rest.chars().next() {
         let end = if c == ' ' {
             1
-        } else if c.is_ascii() {
-            rest.find(|ch: char| ch == ' ' || !ch.is_ascii()).unwrap_or(rest.len())
+        } else if word_char(c) {
+            rest.find(|ch: char| !word_char(ch)).unwrap_or(rest.len())
         } else {
             c.len_utf8()
         };
@@ -161,5 +173,13 @@ mod tests {
         // 開き括弧の前、ひらがなの後に漢字が続く所でも切る（言葉の途中では切らない）
         assert_eq!(wrap("名前で書き出す（同名のファイル）", 16), "名前で書き出す\n（同名のファイル）");
         assert_eq!(wrap("ブラウザで表示の設定を固定していれば", 24), "ブラウザで表示の設定を\n固定していれば");
+    }
+
+    #[test]
+    fn nbsp_keeps_syntax_examples_together() {
+        // NBSP でつないだ部分は切らず、出力では普通の空白に戻す
+        let out = wrap("aaaa bbbb alerts (>\u{A0}[!NOTE] and others)", 20);
+        assert_eq!(out, "aaaa bbbb alerts\n(> [!NOTE] and\nothers)");
+        assert!(!out.contains(NBSP));
     }
 }

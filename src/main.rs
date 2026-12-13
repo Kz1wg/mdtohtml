@@ -34,9 +34,11 @@ const ABOUT_EN: &str = "Convert Markdown into standalone HTML that is easy for p
 // 折り返す（wrap.rs。続きの行は、箇条書きや「コマンド  説明」の説明の始まりにそろえる）
 const LONG_ABOUT_JA: &str = "\
 開発プロジェクトの Markdown（仕様書・設計メモ・決定事項・README など）を、人が読みやすく、内容を的確に把握できる単体の HTML に変換する。
+AI と開発するときは、AI が書いたり直したりした Markdown を、このコマンドで HTML にして人に読んでもらう。Markdown を直したら、HTML も作り直す。
 CSS は HTML に埋め込むので、生成したファイルはブラウザで開くだけで表示できる。";
 const LONG_ABOUT_EN: &str = "\
 Converts the Markdown in a development project (specs, design notes, decisions, READMEs, ...) into standalone HTML that people can read easily and understand accurately.
+When working with an AI, convert the Markdown the AI writes or edits with this command, and have people read the HTML. Whenever the Markdown changes, regenerate the HTML.
 The CSS is embedded, so each generated file opens directly in a browser.";
 
 const AFTER_HELP_JA: &str = "使用例・出力先・注意点は --help で表示する";
@@ -54,17 +56,17 @@ const AFTER_LONG_HELP_JA: &str = "\
       画像・数式・図を埋め込み、1 ファイルで完結する HTML にする
 
 出力:
-  - HTML は元の Markdown と同じフォルダに、拡張子を .html に変えた名前で書き出す（同名のファイルがあれば上書きする）
+  - HTML は元の Markdown と同じフォルダに、拡張子を .html に変えた名前で保存する（同名のファイルがあれば上書きする）
   - 生成したファイルは「生成しました: <パス>」の形で標準出力に表示する
   - 表示の色は、ページ右上のボタンで自動（OS の設定に合わせる）・ライト・ダークに切り替えられる。開いたときの色は --theme で決める（既定は自動）。選んだものは覚えず、開き直すと元に戻る。印刷は常にライト
   - 変換できる拡張子は .md / .markdown / .mdown
 
 対応する記法:
   - GFM の表・取り消し線・タスクリスト、コードのシンタックスハイライト
-  - 数式（$...$ / $$...$$）、図（```mermaid のコードブロック）、注記（> [!NOTE] など）
-  - 脚注（本文[^1] と [^1]: 補足。文書の最後にまとめる）
+  - 数式（$...$ / $$...$$）、図（```mermaid のコードブロック）、注記（>\u{A0}[!NOTE] など）
+  - 脚注（本文[^1] と [^1]:\u{A0}補足。文書の最後にまとめる）
   - 文書の先頭の --- で囲んだメタデータ（title: など。小さな表にし、title はページの題名にする）
-  - 見出しの id の自動付与（GitHub と同じ規則。## 見出し {#id} で手動指定）
+  - 見出しの id の自動付与（GitHub と同じ規則。##\u{A0}見出し\u{A0}{#id} で手動指定）
 
 外部への通信:
   数式・図を含む文書だけ、表示用の KaTeX・Mermaid を CDN（jsDelivr）から読み込む（バージョン固定・SRI 付き）。ネットにつながらない環境で見るとき、社外に渡すとき、外部への通信を避けたいときは --offline を付ける。
@@ -73,6 +75,7 @@ const AFTER_LONG_HELP_JA: &str = "\
   0  すべてのファイルを変換できた
   1  変換できなかったファイルがある（理由は標準エラー出力に表示する）
   2  引数の指定が正しくない
+  警告（リンク先が見つからない、画像を埋め込めないなど）は標準エラー出力に表示するが、そのファイルは変換するので終了コードは 0 のまま
 
 表示言語:
   MDTOHTML_LANG（ja / en）、LC_ALL・LC_MESSAGES・LANG、OS の言語設定の順に見て、日本語か英語で表示する。目次の見出し（目次 / Contents）も同じ言語になる。
@@ -99,10 +102,10 @@ Output:
 
 Supported syntax:
   - GFM tables, strikethrough, and task lists; syntax highlighting in code blocks
-  - Math ($...$ / $$...$$); diagrams (```mermaid code blocks); alerts (> [!NOTE] and others)
-  - Footnotes (text[^1] and [^1]: Note, collected at the end of the document)
+  - Math ($...$ / $$...$$); diagrams (```mermaid code blocks); alerts (>\u{A0}[!NOTE] and others)
+  - Footnotes (text[^1] and [^1]:\u{A0}Note, collected at the end of the document)
   - Front matter between --- lines at the top (shown as a small table; title: becomes the page title)
-  - Automatic heading ids (same rules as GitHub; set one yourself with ## Heading {#id})
+  - Automatic heading ids (same rules as GitHub; set one yourself with ##\u{A0}Heading\u{A0}{#id})
 
 External requests:
   Only documents that contain math or diagrams load KaTeX / Mermaid from a CDN (jsDelivr), with pinned versions and SRI. Use --offline to view files without a network connection, to share them outside your organization, or to avoid external requests.
@@ -111,6 +114,7 @@ Exit codes:
   0  every file was converted
   1  some files could not be converted (reasons go to standard error)
   2  invalid arguments
+  Warnings (a link target not found, an image that could not be embedded, and so on) go to standard error, but the file is still converted and the exit code stays 0
 
 Language:
   Messages are shown in Japanese or English, based on MDTOHTML_LANG (ja / en), LC_ALL / LC_MESSAGES / LANG, or the OS language, in that order. The table of contents title (目次 / Contents) follows the same language.

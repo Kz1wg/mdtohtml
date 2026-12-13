@@ -16,6 +16,7 @@ When you develop together with AI, there are even more of them.
 Markdown is easy to write, but long documents and documents with large tables or diagrams can be hard to read as is.
 
 mdtohtml turns that Markdown into **HTML that people can read easily and understand accurately**.
+When you develop with AI, the intended workflow is: whenever the AI writes or edits Markdown, convert it with mdtohtml and read the HTML.
 It is built on these principles:
 
 - **Readability comes first**: tables widen to fit their content, short columns do not wrap, a table of contents gives an overview, and math and diagrams are rendered
@@ -167,7 +168,7 @@ The agent will then turn the documents it writes into HTML without being asked e
 - `mdtohtml --help` explains everything (`-h` shows only a summary)
 - Each generated file is printed to standard output as `Generated: <path>` (`生成しました: <path>` in Japanese)
 - Set `MDTOHTML_LANG=en` (or `ja`) to fix the output language
-- Exit codes: `0` = every file was converted, `1` = some files could not be converted (reasons go to standard error), `2` = invalid arguments
+- Exit codes: `0` = every file was converted, `1` = some files could not be converted (reasons go to standard error), `2` = invalid arguments. Warnings (a link target not found, an image that could not be embedded, and so on) also go to standard error, but the file is still converted and the exit code stays `0`
 
 ## Supported Markdown
 
