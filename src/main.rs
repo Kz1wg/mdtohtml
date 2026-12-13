@@ -170,7 +170,7 @@ struct Cli {
 
 /// オプションごとの (id, 見出し, -h 用の説明, --help 用の追加説明)
 fn arg_helps() -> Vec<(&'static str, &'static str, &'static str, Option<&'static str>)> {
-    let output = tr!("出力の内容", "Output");
+    let output = tr!("出力の内容", "Output content");
     let links = tr!("リンク", "Links");
     let look = tr!("見た目", "Appearance");
     let other = tr!("その他", "Other");
