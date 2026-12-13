@@ -8,6 +8,7 @@ mod lang;
 mod linebreak;
 mod mermaid;
 mod mycss;
+mod theme;
 mod toc;
 mod wrap;
 
@@ -55,7 +56,6 @@ const AFTER_LONG_HELP_JA: &str = "\
 出力:
   - HTML は元の Markdown と同じフォルダに、拡張子を .html に変えた名前で書き出す（同名のファイルがあれば上書きする）
   - 生成したファイルは「生成しました: <パス>」の形で標準出力に表示する
-  - 見る人の OS がダークモードなら暗い色で表示する（印刷は明るい色）
   - 変換できる拡張子は .md / .markdown / .mdown
 
 対応する記法:
@@ -93,7 +93,6 @@ Examples:
 Output:
   - Each HTML file is written next to its Markdown file, with the extension changed to .html (an existing file with the same name is overwritten)
   - Each generated file is printed to standard output as \"Generated: <path>\"
-  - When the viewer's OS uses dark mode, the page is shown in dark colors (printing stays light)
   - Supported extensions: .md / .markdown / .mdown
 
 Supported syntax:
@@ -212,8 +211,8 @@ fn arg_helps() -> Vec<(&'static str, &'static str, &'static str, Option<&'static
         ("css", look,
             tr!("追加の CSS ファイルを読み込む（複数指定可）", "Load an extra CSS file (can be repeated)"),
             Some(tr!(
-                "既定の CSS の後に読み込むので、:root { --color-heading: #00395c; } のように色の変数だけを書いて上書きできる。:root の色はダークモードでも使われる（ダークモードの色は @media (prefers-color-scheme: dark) の中に書く）。後に指定したファイルが優先される。",
-                "It is loaded after the built-in CSS, so you can override just the color variables, for example :root { --color-heading: #00395c; }. Colors in :root are also used in dark mode (put dark mode colors inside @media (prefers-color-scheme: dark)). Later files take precedence."))),
+                "既定の CSS の後に読み込むので、:root { --color-heading: #00395c; } のように色の変数だけを書いて上書きできる。--color-… はライトの色で、ダークモードの色は --dark-color-heading のように dark- を付けた変数で変える。後に指定したファイルが優先される。",
+                "It is loaded after the built-in CSS, so you can override just the color variables, for example :root { --color-heading: #00395c; }. --color-... are the light colors; change the dark mode colors with the same names prefixed with dark-, such as --dark-color-heading. Later files take precedence."))),
         ("help_short", other, tr!("ヘルプの要約を表示する", "Show a short summary of the help"), None),
         ("help_long", other,
             tr!("使用例・出力先・注意点を含む詳しいヘルプを表示する", "Show the full help, including examples, output location, and caveats"),
@@ -1233,6 +1232,7 @@ fn convert_md(target: &Path, opts: &ConvertOptions) -> MyResult<Vec<PathBuf>> {
                 @if rendered.has_mermaid { (PreEscaped(mermaid::head(opts.offline))) }
             }
             body {
+                (PreEscaped(theme::toggle_html()))
                 (PreEscaped(rendered.html))
                 @if rendered.has_toc { (PreEscaped(toc::TOC_SCRIPT)) }
             }

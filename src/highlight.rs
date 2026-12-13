@@ -1,7 +1,8 @@
 //! コードブロックのシンタックスハイライト。
 //!
 //! 色は HTML に直接書かず、CSS のクラス（hl-…）で付ける。CSS は css() が返す
-//! Solarized の明るいテーマと、OS がダークモードのときだけ使う暗いテーマの差分。
+//! Solarized の明るいテーマと、ダークモードのとき（本文の CSS と同じ条件）だけ使う暗いテーマの差分。
+//! ページ右上のボタン（theme.rs）でライト・ダークを選んだときも、それに合わせる。
 //! Solarized は強調の色が明暗で共通なので、暗いテーマで違うのは地の文字やコメントの色だけ。
 
 use std::sync::OnceLock;
@@ -87,9 +88,28 @@ pub fn css() -> &'static str {
         for (sel, body) in &light {
             out.push_str(&format!("{sel} {{ {body} }}\n"));
         }
+        // 暗いテーマ：OS がダークモードのとき（ボタンで何も選んでいないとき）と、
+        // ページ右上のボタンでダークを選んだとき。ライトを選んだときは明るいテーマに戻す
+        // （本文の CSS と同じ条件。印刷は @media screen の外なので明るいテーマのまま）
+        let dark: Vec<_> = dark.iter().filter(|r| !light.contains(r)).collect();
+        let light_of = |sel: &str| {
+            light.iter().find(|(s, _)| s == sel).map_or("color: inherit;", |(_, b)| b.as_str())
+        };
+        let scoped = |root: &str, sel: &str| {
+            sel.split(',').map(|s| format!("{root} {}", s.trim())).collect::<Vec<_>>().join(", ")
+        };
         out.push_str("@media screen and (prefers-color-scheme: dark) {\n");
-        for (sel, body) in dark.iter().filter(|r| !light.contains(r)) {
+        for (sel, body) in &dark {
             out.push_str(&format!("    {sel} {{ {body} }}\n"));
+        }
+        out.push_str("}\n@media screen {\n");
+        for (sel, _) in &dark {
+            let sel_light = scoped(":root:has(#mdtohtml-theme-light:checked)", sel);
+            out.push_str(&format!("    {sel_light} {{ {} }}\n", light_of(sel)));
+        }
+        for (sel, body) in &dark {
+            let sel_dark = scoped(":root:has(#mdtohtml-theme-dark:checked)", sel);
+            out.push_str(&format!("    {sel_dark} {{ {body} }}\n"));
         }
         out.push_str("}\n");
         out
@@ -137,7 +157,9 @@ mod tests {
         let (light, dark) = css.split_once("@media").unwrap();
         // 暗いテーマはコメントの色などが違う。強調の色（キーワードの緑など）は共通なので入れない
         assert!(dark.contains(".hl-comment"), "{dark}");
-        assert!(dark.matches('{').count() < 20, "{dark}");
+        assert!(dark.matches('{').count() < 60, "{dark}"); // 3 つの条件 × 違う所だけ
+        assert!(dark.contains(":root:has(#mdtohtml-theme-dark:checked) .hl-comment"), "{dark}");
+        assert!(dark.contains(":root:has(#mdtohtml-theme-light:checked) .hl-comment"), "{dark}");
         assert!(light.matches('{').count() > 80, "{light}");
     }
 }

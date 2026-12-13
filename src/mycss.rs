@@ -1,10 +1,11 @@
 /// CSS を文字列として返す。
-/// 色のカスタマイズは冒頭の `:root { --変数名: 値; }` を編集するだけでOK。
-/// OS がダークモードのときは、その後の @media の中の色を使う（印刷は常に明るい色）。
+/// 色のカスタマイズは、ファイルの最後にある LIGHT_VARS / DARK_VARS を編集する。
+/// 明るい色は LIGHT_VARS、ダークモードの色は DARK_VARS（印刷は常に明るい色）。
 pub fn gen_mdcss(content_width: &str, table_scale: f64) -> String {
     r#"
 /* =====================================================================
-   カラーテーマ変数 — ここだけ編集すれば全体の色が変わります
+   色の変数。明るい色とダークモードの色は、
+   mycss.rs の最後の LIGHT_VARS / DARK_VARS にある
    ===================================================================== */
 :root {
     /* 本文の最大幅（--width オプションで変更） */
@@ -15,91 +16,78 @@ pub fn gen_mdcss(content_width: &str, table_scale: f64) -> String {
     /* ブラウザが描く部分（スクロールバーなど）も、ダークモードに合わせる */
     color-scheme: light dark;
 
-    /* ページ */
-    --color-bg:           #f5f5f5;
-    --color-text:         #333333;
-    --color-text-muted:   #555555;
-
-    /* 見出し */
-    --color-heading:      #2c3e50;
-
-    /* リンク */
-    --color-link:         #3498db;
-
-    /* 区切り線・ボーダー */
-    --color-border:       #dddddd;
-
-    /* 目次の枠・チェックボックスの地の色 */
-    --color-panel-bg:     #ffffff;
-
-    /* テーブル */
-    --color-th-bg:        #3498db;
-    --color-th-text:      #ffffff;
-    --color-tr-even:      #f2f2f2;
-
-    /* 引用 */
-    --color-blockquote:   #3498db;
-
-    /* コードブロック（色の付かない文字と背景。キーワードなどの色はハイライトの CSS で付ける） */
-    --color-code-bg:      #ede8db;
-    --color-code-text:    #657b83;   /* Solarized (light) の地の文字の色 */
-
-    /* Mermaid の図の背景（図の配色は明るい色なので、ダークモードでも明るいままにする） */
-    --color-diagram-bg:   #ffffff;
-
-    /* インラインコード */
-    --color-inline-code-bg:     #eef3f8;   /* 淡いブルーグレー */
-    --color-inline-code-text:   #1d4f7a;   /* 深い紺 */
-    --color-inline-code-border: #d5e0eb;   /* 細い縁取り */
-
-    /* タスクリストのチェックボックス */
-    --color-checkbox:         #1f9d55;   /* チェック済みの塗り */
-    --color-checkbox-border:  #888888;   /* 未チェックの枠線 */
-
-    /* リンクで飛んだ先の見出しを一瞬ハイライトする色 */
-    --color-target-flash:     rgba(52, 152, 219, 0.22);
-
-    /* 注記（> [!NOTE] など）の色。GitHub と同じ配色 */
-    --color-alert-note:       #0969da;
-    --color-alert-tip:        #1a7f37;
-    --color-alert-important:  #8250df;
-    --color-alert-warning:    #9a6700;
-    --color-alert-caution:    #cf222e;
-}
+__LIGHT_VARS__
+    /* ダークモードの色。--color-… の頭に dark- を付けた名前（ダークモードのとき、本文で
+       --color-… の代わりに使う）。--css で :root { --dark-color-heading: …; } のように変えられる */
+__DARK_DEFAULTS__}
 
 /* =====================================================================
-   ダークモード（OS の設定に合わせる）。印刷は明るい色のまま
+   ダークモード。OS の設定に合わせるか、ページ右上のボタン（theme.rs）で選ぶ。
+   ボタンはラジオボタンで、スクリプトは使わない。選ばれたものを :has() で見る。
+   ダークモードのときは body で --color-… を --dark-color-… に置き換える（:root ではなく
+   body で置き換えるので、--css で :root に書いた --color-… はライトの色だけを変える）。
+   印刷はどれを選んでいても明るい色（色は @media screen の中だけで変える）
    ===================================================================== */
+/* 自動（何も選ばないとき）：OS の設定に合わせる */
 @media screen and (prefers-color-scheme: dark) {
-    :root {
-        --color-bg:           #1b1d21;
-        --color-text:         #d4d7dc;
-        --color-text-muted:   #a0a6ad;
-        --color-heading:      #a9cdeb;
-        --color-link:         #5dade2;
-        --color-border:       #3a3f46;
-        --color-panel-bg:     #23262b;
-        --color-th-bg:        #1f5f8b;
-        --color-th-text:      #ffffff;
-        --color-tr-even:      #22252a;
-        --color-blockquote:   #5dade2;
-        --color-code-bg:      #002b36;   /* Solarized (dark) */
-        --color-code-text:    #839496;
-        --color-inline-code-bg:     #263445;
-        --color-inline-code-text:   #a9cdeb;
-        --color-inline-code-border: #34475c;
-        --color-checkbox:         #2ea043;
-        --color-checkbox-border:  #8b949e;
-        --color-target-flash:     rgba(93, 173, 226, 0.25);
-        --color-alert-note:       #4493f8;
-        --color-alert-tip:        #3fb950;
-        --color-alert-important:  #ab7df8;
-        --color-alert-warning:    #d29922;
-        --color-alert-caution:    #f85149;
-    }
+    body {
+__DARK_REFS__    }
+}
+/* ボタンで選んだとき。OS の設定より優先する */
+@media screen {
+    :root:has(#mdtohtml-theme-light:checked) { color-scheme: light; }
+    :root:has(#mdtohtml-theme-light:checked) body {
+__INHERIT_REFS__    }
+    :root:has(#mdtohtml-theme-dark:checked) { color-scheme: dark; }
+    :root:has(#mdtohtml-theme-dark:checked) body {
+__DARK_REFS__    }
 }
 @media print {
     :root { color-scheme: light; }
+}
+
+/* ライト／ダークの切り替えボタン（theme.rs）。右上に小さく固定し、印刷には出さない */
+.theme-toggle {
+    position: fixed;
+    top: 12px;
+    right: 12px;
+    z-index: 10;
+    display: flex;
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+    background: var(--color-panel-bg);
+    opacity: 0.75;
+}
+.theme-toggle:hover, .theme-toggle:focus-within { opacity: 1; }
+/* ラジオボタンそのものは見えなくし（キーボードでは選べる）、ラベルをボタンに見せる */
+.theme-toggle input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+}
+.theme-toggle label {
+    width: 28px;
+    height: 26px;
+    font: 15px/26px sans-serif;
+    text-align: center;
+    color: var(--color-text-muted);
+    cursor: pointer;
+    border-radius: 5px;
+}
+.theme-toggle label:hover { color: var(--color-link); }
+.theme-toggle input:checked + label {
+    color: var(--color-link);
+    background: var(--color-tr-even);
+}
+.theme-toggle input:focus-visible + label { outline: 2px solid var(--color-link); }
+@media print {
+    .theme-toggle { display: none; }
+}
+/* :has() を使えない古いブラウザでは、ボタンを出さない（OS の設定に合わせる動きは同じ） */
+@supports not selector(:has(a)) {
+    .theme-toggle { display: none; }
 }
 
 /* =====================================================================
@@ -452,6 +440,125 @@ nav.toc.toc-side {
     nav.toc a.active { color: var(--color-text-muted); border-left-color: var(--color-border); font-weight: normal; }
 }
 "#
+    .replace("__LIGHT_VARS__", LIGHT_VARS)
+    .replace("__DARK_DEFAULTS__", &dark_vars(|name, value| format!("    --dark-{name}: {value};")))
+    .replace("__DARK_REFS__", &dark_vars(|name, _| format!("        --{name}: var(--dark-{name});")))
+    .replace("__INHERIT_REFS__", &dark_vars(|name, _| format!("        --{name}: inherit;")))
     .replace("__CONTENT_WIDTH__", content_width)
     .replace("__TABLE_SCALE__", &table_scale.to_string())
+}
+
+/// 明るい色（既定の :root と、ボタンでライトを選んだときの 2 か所で使う）
+const LIGHT_VARS: &str = "    /* ページ */
+    --color-bg:           #f5f5f5;
+    --color-text:         #333333;
+    --color-text-muted:   #555555;
+
+    /* 見出し */
+    --color-heading:      #2c3e50;
+
+    /* リンク */
+    --color-link:         #3498db;
+
+    /* 区切り線・ボーダー */
+    --color-border:       #dddddd;
+
+    /* 目次の枠・チェックボックスの地の色 */
+    --color-panel-bg:     #ffffff;
+
+    /* テーブル */
+    --color-th-bg:        #3498db;
+    --color-th-text:      #ffffff;
+    --color-tr-even:      #f2f2f2;
+
+    /* 引用 */
+    --color-blockquote:   #3498db;
+
+    /* コードブロック（色の付かない文字と背景。キーワードなどの色はハイライトの CSS で付ける） */
+    --color-code-bg:      #ede8db;
+    --color-code-text:    #657b83;   /* Solarized (light) の地の文字の色 */
+
+    /* Mermaid の図の背景（図の配色は明るい色なので、ダークモードでも明るいままにする） */
+    --color-diagram-bg:   #ffffff;
+
+    /* インラインコード */
+    --color-inline-code-bg:     #eef3f8;   /* 淡いブルーグレー */
+    --color-inline-code-text:   #1d4f7a;   /* 深い紺 */
+    --color-inline-code-border: #d5e0eb;   /* 細い縁取り */
+
+    /* タスクリストのチェックボックス */
+    --color-checkbox:         #1f9d55;   /* チェック済みの塗り */
+    --color-checkbox-border:  #888888;   /* 未チェックの枠線 */
+
+    /* リンクで飛んだ先の見出しを一瞬ハイライトする色 */
+    --color-target-flash:     rgba(52, 152, 219, 0.22);
+
+    /* 注記（> [!NOTE] など）の色。GitHub と同じ配色 */
+    --color-alert-note:       #0969da;
+    --color-alert-tip:        #1a7f37;
+    --color-alert-important:  #8250df;
+    --color-alert-warning:    #9a6700;
+    --color-alert-caution:    #cf222e;
+";
+
+/// ダークモードの色。:root に --dark-color-… として入れ、ダークモードのときに body で
+/// --color-… を置き換える（gen_mdcss の __DARK_DEFAULTS__ / __DARK_REFS__ / __INHERIT_REFS__）
+const DARK_VARS: &str = "
+        --color-bg:           #1b1d21;
+        --color-text:         #d4d7dc;
+        --color-text-muted:   #a0a6ad;
+        --color-heading:      #a9cdeb;
+        --color-link:         #5dade2;
+        --color-border:       #3a3f46;
+        --color-panel-bg:     #23262b;
+        --color-th-bg:        #1f5f8b;
+        --color-th-text:      #ffffff;
+        --color-tr-even:      #22252a;
+        --color-blockquote:   #5dade2;
+        --color-code-bg:      #002b36;   /* Solarized (dark) */
+        --color-code-text:    #839496;
+        --color-inline-code-bg:     #263445;
+        --color-inline-code-text:   #a9cdeb;
+        --color-inline-code-border: #34475c;
+        --color-checkbox:         #2ea043;
+        --color-checkbox-border:  #8b949e;
+        --color-target-flash:     rgba(93, 173, 226, 0.25);
+        --color-alert-note:       #4493f8;
+        --color-alert-tip:        #3fb950;
+        --color-alert-important:  #ab7df8;
+        --color-alert-warning:    #d29922;
+        --color-alert-caution:    #f85149;
+";
+
+/// DARK_VARS の変数ごとに、(名前から -- を除いたもの, 値) を f に渡して 1 行ずつ作る
+fn dark_vars(f: impl Fn(&str, &str) -> String) -> String {
+    let mut out = String::new();
+    for line in DARK_VARS.lines() {
+        let Some((name, value)) = line.trim().strip_prefix("--").and_then(|l| l.split_once(':')) else {
+            continue;
+        };
+        let value = value.split(';').next().unwrap_or("").trim();
+        out.push_str(&f(name.trim(), value));
+        out.push('\n');
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dark_colors_are_variables_switched_in_body() {
+        let css = gen_mdcss("800px", 1.2);
+        assert!(!css.contains("__"), "置き換え忘れ");
+        assert!(css.contains("--dark-color-bg: #1b1d21;"), "{css}");
+        assert!(css.contains("--color-bg: var(--dark-color-bg);"), "{css}");
+        assert!(css.contains("--color-bg: inherit;"), "{css}");
+        // DARK_VARS の変数はすべて、ライトの色にもある（同じ名前で置き換えるため）
+        dark_vars(|name, _| {
+            assert!(LIGHT_VARS.contains(&format!("--{name}:")), "{name}");
+            String::new()
+        });
+    }
 }

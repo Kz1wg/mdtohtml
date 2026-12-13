@@ -225,8 +225,8 @@ See the [Mermaid documentation](https://mermaid.js.org/intro/) for the syntax.
 - **Short columns**: columns that only hold short values, such as IDs or statuses, stay on one line instead of wrapping. If only the header is long, the header wraps instead
 - **Long-text columns**: columns with long values, such as descriptions, keep a reasonable width instead of being squeezed into a tall, narrow strip
 - **Heading links**: when a `#heading` link is followed, the target heading is briefly highlighted
-- **Dark mode**: when the OS uses dark mode, the page is shown in dark colors, and code blocks switch to a dark color theme. Mermaid diagrams keep their light colors inside a white frame
-- **Printing**: always printed in light colors, even in dark mode. Colors such as checkbox fills are kept
+- **Dark mode**: the buttons at the top right of the page switch between Auto ◐, Light ☀, and Dark ☾. Auto (the default) follows the OS setting at the time you view the page, so a file converted at night shows in light colors in the morning. The choice is not remembered; reopening the page goes back to Auto. The buttons use no JavaScript. Code blocks switch to a dark color theme as well, and Mermaid diagrams keep their light colors inside a white frame
+- **Printing**: always printed in light colors, whichever mode is selected. The buttons are not printed, and colors such as checkbox fills are kept
 - **Line breaks in Japanese and Chinese**: a line break inside a paragraph between Japanese or Chinese characters is removed, so no stray space appears between sentences (line breaks between English words are kept)
 - **Bold in Japanese and Chinese**: bold that ends right after punctuation such as 」 or ）, as in `**「重要」**です`, is shown as bold (in standard Markdown and on GitHub the `**` stays as plain text). English-only text is parsed as before
 - **Alerts**: `> [!NOTE]` and the others are shown in boxes with the same titles and colors as on GitHub
@@ -307,18 +307,16 @@ mdtohtml --css company.css report.md
 
 - `--css` can be given more than once. Later files take precedence
 - Besides variables, you can write ordinary CSS rules (for example `body { font-family: ...; }`)
-- Colors written in `:root` are also used in dark mode. To set the colors for dark mode, write them inside `@media (prefers-color-scheme: dark)`:
+- `--color-...` are the light colors. To change the dark mode colors, use the same names prefixed with `dark-`. They apply both when the OS is in dark mode and when Dark is selected with the buttons:
 
 ```css
-@media (prefers-color-scheme: dark) {
-    :root {
-        --color-th-bg:   #1f4f6f;
-        --color-heading: #9fc6e6;
-    }
+:root {
+    --dark-color-th-bg:   #1f4f6f;
+    --dark-color-heading: #9fc6e6;
 }
 ```
 
-The main variables are listed below. All of them are in `:root { ... }` at the top of [src/mycss.rs](src/mycss.rs), and their dark mode values follow right after it.
+The main variables are listed below. All of them are in `LIGHT_VARS` (light colors) and `DARK_VARS` (dark mode colors) at the end of [src/mycss.rs](src/mycss.rs).
 
 | Variable | Purpose |
 |---|---|
@@ -334,4 +332,4 @@ The main variables are listed below. All of them are in `:root { ... }` at the t
 ### Changing the default look
 
 Edit [src/mycss.rs](src/mycss.rs) directly and reinstall with `cargo install --path .`.
-To change the color theme of code blocks, replace `"Solarized (light)"` and `"Solarized (dark)"` in [src/highlight.rs](src/highlight.rs), and adjust `--color-code-bg` / `--color-code-text` in [src/mycss.rs](src/mycss.rs) to match.
+To change the color theme of code blocks, replace `"Solarized (light)"` and `"Solarized (dark)"` in [src/highlight.rs](src/highlight.rs), and adjust `--color-code-bg` / `--color-code-text` (light) and their `DARK_VARS` values (dark) in [src/mycss.rs](src/mycss.rs) to match.
