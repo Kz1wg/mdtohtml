@@ -58,7 +58,7 @@ const AFTER_LONG_HELP_JA: &str = "\
 出力:
   - HTML は元の Markdown と同じフォルダに、拡張子を .html に変えた名前で保存する（同名のファイルがあれば上書きする）
   - 生成したファイルは「生成しました: <パス>」の形で標準出力に表示する
-  - 表示の色は、ページ右上のボタンで自動（OS の設定に合わせる）・ライト・ダークに切り替えられる。開いたときの色は --theme で決める（既定は自動）。選んだものは覚えず、開き直すと元に戻る。印刷は常にライト
+  - 表示の色は、ページの右上（目次を左に出しているときは目次の上）のボタンで自動（OS の設定に合わせる）・ライト・ダークに切り替えられる。開いたときの色は --theme で決める（既定は自動）。選んだものは覚えず、開き直すと元に戻る。印刷は常にライト
   - 変換できる拡張子は .md / .markdown / .mdown
 
 対応する記法:
@@ -97,7 +97,7 @@ Examples:
 Output:
   - Each HTML file is written next to its Markdown file, with the extension changed to .html (an existing file with the same name is overwritten)
   - Each generated file is printed to standard output as \"Generated: <path>\"
-  - The buttons at the top right of the page switch the colors between Auto (follow the OS), Light, and Dark. The colors when the page is opened are set with --theme (default: Auto). The choice is not remembered; reopening the page goes back to the initial colors. Printing is always light
+  - The buttons at the top right of the page (above the table of contents when it is shown on the left) switch the colors between Auto (follow the OS), Light, and Dark. The colors when the page is opened are set with --theme (default: Auto). The choice is not remembered; reopening the page goes back to the initial colors. Printing is always light
   - Supported extensions: .md / .markdown / .mdown
 
 Supported syntax:
@@ -226,8 +226,8 @@ fn arg_helps() -> Vec<(&'static str, &'static str, &'static str, Option<&'static
         ("theme", look,
             tr!("開いたときの表示の色（auto / light / dark。既定: auto）", "Colors when the page is opened (auto / light / dark; default: auto)"),
             Some(tr!(
-                "auto は見る人の OS の設定に合わせる。light / dark にすると、OS の設定に関係なくその色で開く。どれでも、開いた後にページ右上のボタンで切り替えられ、印刷は常にライト。",
-                "auto follows the viewer's OS setting. With light or dark, the page opens in those colors regardless of the OS setting. In every case, the buttons at the top right of the page switch the colors after opening, and printing is always light."))),
+                "auto は見る人の OS の設定に合わせる。light / dark にすると、OS の設定に関係なくその色で開く。どれでも、開いた後もページのボタンで色を変えられ、印刷は常にライト。",
+                "auto follows the viewer's OS setting. With light or dark, the page opens in those colors regardless of the OS setting. In every case, the buttons on the page switch the colors after opening, and printing is always light."))),
         ("help_short", other, tr!("ヘルプの要約を表示する", "Show a short summary of the help"), None),
         ("help_long", other,
             tr!("使用例・出力先・注意点を含む詳しいヘルプを表示する", "Show the full help, including examples, output location, and caveats"),
