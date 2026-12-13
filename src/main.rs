@@ -527,7 +527,7 @@ struct Rendered {
 fn parser_options() -> pulldown_cmark::Options {
     let mut popts = pulldown_cmark::Options::empty();
     popts.insert(pulldown_cmark::Options::ENABLE_TABLES);
-    popts.insert(pulldown_cmark::Options::ENABLE_SMART_PUNCTUATION);
+    // ENABLE_SMART_PUNCTUATION は使わない（GitHub と同じく --、"…"、... を書いたとおりに表示する）
     popts.insert(pulldown_cmark::Options::ENABLE_STRIKETHROUGH);
     popts.insert(pulldown_cmark::Options::ENABLE_TASKLISTS);
     popts.insert(pulldown_cmark::Options::ENABLE_MATH);
@@ -913,7 +913,7 @@ fn rewrite_md_links(
         }
 
         let Some((new_url, md_path)) = md_link_to_html(dest_url) else { continue };
-        let local = base_dir.join(md_path.replace("%20", " "));
+        let local = base_dir.join(percent_decode(&md_path));
         let shown = tidy_path(&local); // メッセージ用（.. を整えたもの）
 
         if !local.is_file() {
@@ -1058,7 +1058,7 @@ fn image_to_data_uri(url: &str, base_dir: &Path) -> Option<String> {
         "avif" => "image/avif",
         _ => return None,
     };
-    let path = base_dir.join(url.replace("%20", " "));
+    let path = base_dir.join(percent_decode(url));
     match fs::read(&path) {
         Ok(bytes) => Some(format!("data:{mime};base64,{}", base64_encode(&bytes))),
         Err(e) => {
@@ -1260,6 +1260,41 @@ mod tests {
         }
         assert_eq!(first_h1_text(&events("前文\n\n# API `v2` の仕様\n\n# 二つ目\n")).as_deref(), Some("API v2 の仕様"));
         assert_eq!(first_h1_text(&events("## 小見出しだけ\n")), None);
+    }
+
+    #[test]
+    fn punctuation_is_kept_as_written() {
+        // GitHub と同じく、-- や "…" や ... を記号に置き換えない
+        let mut html = String::new();
+        push_html(&mut html, parse_markdown("--offline と \"quoted\" と 'single' と ...\n").into_iter());
+        assert_eq!(html, "<p>--offline と \"quoted\" と 'single' と ...</p>\n");
+    }
+
+    #[test]
+    fn percent_encoded_local_paths() {
+        // 日本語のファイル名を %XX の形で書いたリンク・画像も、元のファイルを見つける
+        let dir = env::temp_dir().join(format!("mdtohtml-test-{}", std::process::id()));
+        fs::create_dir_all(dir.join("sub")).unwrap();
+        fs::write(dir.join("sub/仕様 書.md"), "# 仕様\n").unwrap();
+        fs::write(dir.join("sub/図.png"), b"png").unwrap();
+
+        let opts = ConvertOptions {
+            embed_images: true,
+            width: "800px".into(),
+            table_scale: 1.2,
+            md_links: true,
+            scope: None,
+            extra_css: Vec::new(),
+            toc: false,
+            offline: false,
+        };
+        let md = "[仕様](sub/%E4%BB%95%E6%A7%98%20%E6%9B%B8.md) ![図](sub/%E5%9B%B3.png)\n";
+        let r = render_markdown(md, &dir.join("a.md"), &dir, &opts);
+        fs::remove_dir_all(&dir).unwrap();
+
+        assert!(r.html.contains("href=\"sub/%E4%BB%95%E6%A7%98%20%E6%9B%B8.html\""), "{}", r.html);
+        assert!(r.html.contains("src=\"data:image/png;base64,cG5n\""), "{}", r.html);
+        assert_eq!(r.links, vec![dir.join("sub/仕様 書.md")]);
     }
 
     #[test]

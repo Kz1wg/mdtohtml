@@ -147,7 +147,6 @@ mod tests {
         let mut options = Options::empty();
         options.insert(Options::ENABLE_STRIKETHROUGH);
         options.insert(Options::ENABLE_TABLES);
-        options.insert(Options::ENABLE_SMART_PUNCTUATION);
         let mut out = String::new();
         pulldown_cmark::html::push_html(&mut out, parse(md, options).into_iter());
         out
@@ -162,7 +161,7 @@ mod tests {
         );
         assert_eq!(
             render("比べ方：**同じ日に売買した場合（(2')）**と、実際の損益を比べる。\n"),
-            "<p>比べ方：<strong>同じ日に売買した場合（(2’)）</strong>と、実際の損益を比べる。</p>\n"
+            "<p>比べ方：<strong>同じ日に売買した場合（(2')）</strong>と、実際の損益を比べる。</p>\n"
         );
         assert_eq!(
             render("- **広い区間は「正直」**で、と言っている。\n"),
@@ -196,7 +195,7 @@ mod tests {
         assert_eq!(render("、**「A」**、\n"), "<p>、<strong>「A」</strong>、</p>\n");
         assert_eq!(render("a **b** c\n"), "<p>a <strong>b</strong> c</p>\n");
         // 英語だけなら標準の規則のまま（閉じない）
-        assert_eq!(render("**\"a\"**b\n"), "<p>**“a”**b</p>\n");
+        assert_eq!(render("**\"a\"**b\n"), "<p>**\"a\"**b</p>\n");
         // \* で書いた文字、コードの中の * は変えない
         assert_eq!(render("\\*\\*「A」\\*\\*です\n"), "<p>**「A」**です</p>\n");
         assert_eq!(render("`**「A」**です`\n"), "<p><code>**「A」**です</code></p>\n");
