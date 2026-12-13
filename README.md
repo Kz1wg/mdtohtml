@@ -225,7 +225,8 @@ See the [Mermaid documentation](https://mermaid.js.org/intro/) for the syntax.
 - **Short columns**: columns that only hold short values, such as IDs or statuses, stay on one line instead of wrapping. If only the header is long, the header wraps instead
 - **Long-text columns**: columns with long values, such as descriptions, keep a reasonable width instead of being squeezed into a tall, narrow strip
 - **Heading links**: when a `#heading` link is followed, the target heading is briefly highlighted
-- **Printing**: colors such as checkbox fills are kept when printing
+- **Dark mode**: when the OS uses dark mode, the page is shown in dark colors, and code blocks switch to a dark color theme. Mermaid diagrams keep their light colors inside a white frame
+- **Printing**: always printed in light colors, even in dark mode. Colors such as checkbox fills are kept
 - **Line breaks in Japanese and Chinese**: a line break inside a paragraph between Japanese or Chinese characters is removed, so no stray space appears between sentences (line breaks between English words are kept)
 - **Bold in Japanese and Chinese**: bold that ends right after punctuation such as 」 or ）, as in `**「重要」**です`, is shown as bold (in standard Markdown and on GitHub the `**` stays as plain text). English-only text is parsed as before
 - **Alerts**: `> [!NOTE]` and the others are shown in boxes with the same titles and colors as on GitHub
@@ -305,8 +306,18 @@ mdtohtml --css company.css report.md
 
 - `--css` can be given more than once. Later files take precedence
 - Besides variables, you can write ordinary CSS rules (for example `body { font-family: ...; }`)
+- Colors written in `:root` are also used in dark mode. To set the colors for dark mode, write them inside `@media (prefers-color-scheme: dark)`:
 
-The main variables are listed below. All of them are in `:root { ... }` at the top of [src/mycss.rs](src/mycss.rs).
+```css
+@media (prefers-color-scheme: dark) {
+    :root {
+        --color-th-bg:   #1f4f6f;
+        --color-heading: #9fc6e6;
+    }
+}
+```
+
+The main variables are listed below. All of them are in `:root { ... }` at the top of [src/mycss.rs](src/mycss.rs), and their dark mode values follow right after it.
 
 | Variable | Purpose |
 |---|---|
@@ -314,6 +325,7 @@ The main variables are listed below. All of them are in `:root { ... }` at the t
 | `--color-link` | Link text color |
 | `--color-th-bg` | Table header background |
 | `--color-inline-code-*` | Inline code colors |
+| `--color-code-bg` / `--color-code-text` | Code block background and plain text color |
 | `--color-checkbox` | Color of checked checkboxes |
 | `--color-target-flash` | Highlight color for the heading a link jumps to |
 | `--color-alert-*` | Alert colors (`note` / `tip` / `important` / `warning` / `caution`) |
@@ -321,4 +333,4 @@ The main variables are listed below. All of them are in `:root { ... }` at the t
 ### Changing the default look
 
 Edit [src/mycss.rs](src/mycss.rs) directly and reinstall with `cargo install --path .`.
-To change the color theme of code blocks, replace `"Solarized (light)"` in [src/highlight.rs](src/highlight.rs).
+To change the color theme of code blocks, replace `"Solarized (light)"` and `"Solarized (dark)"` in [src/highlight.rs](src/highlight.rs), and adjust `--color-code-bg` / `--color-code-text` in [src/mycss.rs](src/mycss.rs) to match.

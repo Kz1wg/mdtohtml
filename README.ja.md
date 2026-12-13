@@ -225,7 +225,8 @@ flowchart LR
 - **短い列**：ID や状態のように値が短い列は、折り返さずに1行で表示する。見出しだけが長いときは、見出しの方を折り返す
 - **長い文の列**：説明文のように長い値がある列は、細く潰れて縦に長くならないよう、ある程度の幅を確保する
 - **見出しへのリンク**：`#見出し` へのリンクで飛ぶと、飛んだ先の見出しが一瞬ハイライトされる
-- **印刷**：チェックボックスなどの色は、印刷しても消えない
+- **ダークモード**：OS がダークモードのときは暗い色で表示し、コードブロックも暗い配色にする。Mermaid の図は、白い枠の中に明るい配色のまま描く
+- **印刷**：ダークモードのときも明るい色で印刷する。チェックボックスなどの色は、印刷しても消えない
 - **日本語の改行**：段落の途中の改行の前後が日本語の文字なら、改行をつなげて、文の間に余計な空白が入らないようにする（英語の単語の間の改行はそのまま）
 - **日本語の太字**：`**「重要」**です` のように、約物（」や ） など）のすぐ後で閉じる太字も太字にする（標準の Markdown や GitHub では `**` がそのまま残る形。英語だけの文はこれまでどおり）
 - **注記**：`> [!NOTE]` などを、GitHub と同じ見出しと色の枠で表示する
@@ -305,8 +306,18 @@ mdtohtml --css company.css report.md
 
 - `--css` は複数指定できます。後に指定したものが優先されます
 - 変数だけでなく、普通の CSS ルール（例：`body { font-family: ...; }`）も書けます
+- `:root` に書いた色は、ダークモードでも使われます。ダークモードの色を決めたいときは、`@media (prefers-color-scheme: dark)` の中に書きます
 
-主な変数は次のとおりです。全部の変数は [src/mycss.rs](src/mycss.rs) の冒頭にある `:root { ... }` にあります。
+```css
+@media (prefers-color-scheme: dark) {
+    :root {
+        --color-th-bg:   #1f4f6f;
+        --color-heading: #9fc6e6;
+    }
+}
+```
+
+主な変数は次のとおりです。全部の変数は [src/mycss.rs](src/mycss.rs) の冒頭にある `:root { ... }` にあり、ダークモードの値はその直後にあります。
 
 | 変数 | 用途 |
 |---|---|
@@ -314,6 +325,7 @@ mdtohtml --css company.css report.md
 | `--color-link` | リンクの文字色 |
 | `--color-th-bg` | テーブル見出しの背景色 |
 | `--color-inline-code-*` | インラインコードの配色 |
+| `--color-code-bg` / `--color-code-text` | コードブロックの背景と、色の付かない文字の色 |
 | `--color-checkbox` | チェック済みチェックボックスの色 |
 | `--color-target-flash` | リンクで飛んだ先の見出しのハイライト色 |
 | `--color-alert-*` | 注記（`note` / `tip` / `important` / `warning` / `caution`）の色 |
@@ -321,4 +333,4 @@ mdtohtml --css company.css report.md
 ### 既定の見た目を変える
 
 [src/mycss.rs](src/mycss.rs) を直接書き換えて、`cargo install --path .` で再インストールします。
-コードブロックの配色テーマは、[src/highlight.rs](src/highlight.rs) の `"Solarized (light)"` を書き換えると変えられます。
+コードブロックの配色テーマは、[src/highlight.rs](src/highlight.rs) の `"Solarized (light)"` と `"Solarized (dark)"` を書き換え、[src/mycss.rs](src/mycss.rs) の `--color-code-bg` / `--color-code-text` もそれに合わせると変えられます。
