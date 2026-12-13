@@ -115,6 +115,7 @@ Supported extensions are `.md`, `.markdown`, and `.mdown`.
 | `--width <WIDTH>` | Maximum width of the body text (default `800px`). A plain number is treated as px; values such as `90%` or `60em` also work |
 | `--table-scale <RATIO>` | How far tables may extend beyond the body width (default `1.2`, range 1.0–3.0) |
 | `--css <FILE>` | Load an extra CSS file to override colors and other styles (can be repeated) |
+| `--theme <MODE>` | Colors when the page is opened: `auto` (default, follows the viewer's OS), `light`, or `dark`. The buttons on the page can still switch them, and printing is always light |
 | `-h` | Show a short summary of the help |
 | `--help` | Show the full help, including examples, output location, exit codes, and caveats |
 | `-V`, `--version` | Show version |
@@ -225,7 +226,7 @@ See the [Mermaid documentation](https://mermaid.js.org/intro/) for the syntax.
 - **Short columns**: columns that only hold short values, such as IDs or statuses, stay on one line instead of wrapping. If only the header is long, the header wraps instead
 - **Long-text columns**: columns with long values, such as descriptions, keep a reasonable width instead of being squeezed into a tall, narrow strip
 - **Heading links**: when a `#heading` link is followed, the target heading is briefly highlighted
-- **Dark mode**: the buttons at the top right of the page switch between Auto ◐, Light ☀, and Dark ☾. Auto (the default) follows the OS setting at the time you view the page, so a file converted at night shows in light colors in the morning. The choice is not remembered; reopening the page goes back to Auto. The buttons use no JavaScript. Code blocks switch to a dark color theme as well, and Mermaid diagrams keep their light colors inside a white frame
+- **Dark mode**: the buttons at the top right of the page switch between Auto ◐, Light ☀, and Dark ☾. Auto (the default) follows the OS setting at the time you view the page, so a file converted at night shows in light colors in the morning. To open in Light or Dark regardless of the OS, convert with `--theme light` or `--theme dark`. The choice made with the buttons is not remembered; reopening the page goes back to the initial colors. The buttons use no JavaScript. Code blocks switch to a dark color theme as well, and Mermaid diagrams keep their light colors inside a white frame
 - **Printing**: always printed in light colors, whichever mode is selected. The buttons are not printed, and colors such as checkbox fills are kept
 - **Line breaks in Japanese and Chinese**: a line break inside a paragraph between Japanese or Chinese characters is removed, so no stray space appears between sentences (line breaks between English words are kept)
 - **Bold in Japanese and Chinese**: bold that ends right after punctuation such as 」 or ）, as in `**「重要」**です`, is shown as bold (in standard Markdown and on GitHub the `**` stays as plain text). English-only text is parsed as before

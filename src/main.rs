@@ -56,6 +56,7 @@ const AFTER_LONG_HELP_JA: &str = "\
 出力:
   - HTML は元の Markdown と同じフォルダに、拡張子を .html に変えた名前で書き出す（同名のファイルがあれば上書きする）
   - 生成したファイルは「生成しました: <パス>」の形で標準出力に表示する
+  - 表示の色は、ページ右上のボタンで自動（OS の設定に合わせる）・ライト・ダークに切り替えられる。開いたときの色は --theme で決める（既定は自動）。選んだものは覚えず、開き直すと元に戻る。印刷は常にライト
   - 変換できる拡張子は .md / .markdown / .mdown
 
 対応する記法:
@@ -93,6 +94,7 @@ Examples:
 Output:
   - Each HTML file is written next to its Markdown file, with the extension changed to .html (an existing file with the same name is overwritten)
   - Each generated file is printed to standard output as \"Generated: <path>\"
+  - The buttons at the top right of the page switch the colors between Auto (follow the OS), Light, and Dark. The colors when the page is opened are set with --theme (default: Auto). The choice is not remembered; reopening the page goes back to the initial colors. Printing is always light
   - Supported extensions: .md / .markdown / .mdown
 
 Supported syntax:
@@ -150,6 +152,10 @@ struct Cli {
 
     #[arg(long, value_name = "FILE")]
     css: Vec<PathBuf>,
+
+    #[arg(long, value_enum, default_value_t = theme::Theme::Auto, value_name = "MODE",
+          hide_default_value = true, hide_possible_values = true)]
+    theme: theme::Theme,
 
     // ── その他 ──
     #[arg(short = 'h', action = clap::ArgAction::HelpShort)]
@@ -213,6 +219,11 @@ fn arg_helps() -> Vec<(&'static str, &'static str, &'static str, Option<&'static
             Some(tr!(
                 "既定の CSS の後に読み込むので、:root { --color-heading: #00395c; } のように色の変数だけを書いて上書きできる。--color-… はライトの色で、ダークモードの色は --dark-color-heading のように dark- を付けた変数で変える。後に指定したファイルが優先される。",
                 "It is loaded after the built-in CSS, so you can override just the color variables, for example :root { --color-heading: #00395c; }. --color-... are the light colors; change the dark mode colors with the same names prefixed with dark-, such as --dark-color-heading. Later files take precedence."))),
+        ("theme", look,
+            tr!("開いたときの表示の色（auto / light / dark。既定: auto）", "Colors when the page is opened (auto / light / dark; default: auto)"),
+            Some(tr!(
+                "auto は見る人の OS の設定に合わせる。light / dark にすると、OS の設定に関係なくその色で開く。どれでも、開いた後にページ右上のボタンで切り替えられ、印刷は常にライト。",
+                "auto follows the viewer's OS setting. With light or dark, the page opens in those colors regardless of the OS setting. In every case, the buttons at the top right of the page switch the colors after opening, and printing is always light."))),
         ("help_short", other, tr!("ヘルプの要約を表示する", "Show a short summary of the help"), None),
         ("help_long", other,
             tr!("使用例・出力先・注意点を含む詳しいヘルプを表示する", "Show the full help, including examples, output location, and caveats"),
@@ -336,6 +347,8 @@ struct ConvertOptions {
     toc: bool,
     /// --offline: 外部（CDN）から読み込まず、必要なものを HTML に埋め込む
     offline: bool,
+    /// --theme: 開いたときの表示の色（自動・ライト・ダーク）
+    theme: theme::Theme,
 }
 
 /// --table-scale の値を検証する
@@ -379,6 +392,7 @@ fn main() -> MyResult<()> {
         md_links: cli.md_links || cli.recursive,
         scope: cli.recursive.then(|| scope_roots(&cli.filename)),
         extra_css: cli.css,
+        theme: cli.theme,
         toc: cli.toc,
         offline: cli.offline,
     };
@@ -1232,7 +1246,7 @@ fn convert_md(target: &Path, opts: &ConvertOptions) -> MyResult<Vec<PathBuf>> {
                 @if rendered.has_mermaid { (PreEscaped(mermaid::head(opts.offline))) }
             }
             body {
-                (PreEscaped(theme::toggle_html()))
+                (PreEscaped(theme::toggle_html(opts.theme)))
                 (PreEscaped(rendered.html))
                 @if rendered.has_toc { (PreEscaped(toc::TOC_SCRIPT)) }
             }
@@ -1382,6 +1396,7 @@ mod tests {
             extra_css: Vec::new(),
             toc: false,
             offline: false,
+            theme: theme::Theme::Auto,
         };
         let md = "[仕様](sub/%E4%BB%95%E6%A7%98%20%E6%9B%B8.md) ![図](sub/%E5%9B%B3.png)\n";
         let r = render_markdown(md, &dir.join("a.md"), &dir, &opts);
