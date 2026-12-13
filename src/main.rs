@@ -52,6 +52,7 @@ const AFTER_LONG_HELP_JA: &str = "\
   - HTML は元の Markdown と同じフォルダに、拡張子を .html に変えた名前で書き出す
     （同名のファイルがあれば上書きする）
   - 生成したファイルは「生成しました: <パス>」の形で標準出力に表示する
+  - 見る人の OS がダークモードなら暗い色で表示する（印刷は明るい色）
   - 変換できる拡張子は .md / .markdown / .mdown
 
 対応する記法:
@@ -92,6 +93,7 @@ Output:
   - Each HTML file is written next to its Markdown file, with the extension changed to .html
     (an existing file with the same name is overwritten)
   - Each generated file is printed to standard output as \"Generated: <path>\"
+  - When the viewer's OS uses dark mode, the page is shown in dark colors (printing stays light)
   - Supported extensions: .md / .markdown / .mdown
 
 Supported syntax:
