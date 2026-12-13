@@ -616,13 +616,19 @@ fn anchor_ids(events: &[Event]) -> HashSet<String> {
     ids
 }
 
-/// HTML の中の id="…" / name="…" の値
+/// HTML の中の id="…" / name="…" の値。属性の前は空白・改行・タブのどれでもよい
+/// （data-id="…" のような別の属性は拾わない）
 fn html_ids(html: &str) -> Vec<String> {
     let mut found = Vec::new();
-    for attr in [" id=", " name="] {
-        let mut rest = html;
-        while let Some(i) = rest.find(attr) {
-            rest = &rest[i + attr.len()..];
+    for attr in ["id=", "name="] {
+        let mut from = 0;
+        while let Some(i) = html[from..].find(attr) {
+            let start = from + i;
+            from = start + attr.len();
+            if !html[..start].ends_with(|c: char| c.is_ascii_whitespace()) {
+                continue;
+            }
+            let rest = &html[from..];
             let Some(q) = rest.chars().next().filter(|c| *c == '"' || *c == '\'') else { continue };
             if let Some(end) = rest[1..].find(q) {
                 found.push(rest[1..1 + end].to_string());
@@ -1245,6 +1251,9 @@ mod tests {
         assert_eq!(missing_anchor("認可", &ids).as_deref(), Some("認可"));
         assert_eq!(percent_decode("a%20b%zz%"), "a b%zz%");
         assert_eq!(html_ids("<a id=\"x\"></a><a name='y'>"), vec!["x", "y"]);
+        // 属性の前が改行・タブでもよい。data-id などの別の属性は拾わない
+        assert_eq!(html_ids("<a\nid=\"nl\">\t<a\tname=\"tab\">"), vec!["nl", "tab"]);
+        assert_eq!(html_ids("<div data-id=\"d\" data-name=\"n\">"), Vec::<String>::new());
     }
 
     #[test]
