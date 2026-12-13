@@ -522,8 +522,8 @@ struct Rendered {
     links: Vec<PathBuf>,
     /// ページの題名（メタデータの title、無ければ最初の # 見出し）
     title: Option<String>,
-    /// 文書の言語（<html lang> に使う）
-    lang: &'static str,
+    /// 文書の言語（<html lang> に使う）。決められなければ None で、lang を付けない
+    lang: Option<&'static str>,
 }
 
 /// Markdown の解釈の設定（変換と、リンク先の見出しの確認で同じものを使う）
@@ -1141,7 +1141,7 @@ fn convert_md(target: &Path, opts: &ConvertOptions) -> MyResult<Vec<PathBuf>> {
 
     let markup = html! {
         (DOCTYPE)
-        html lang=(rendered.lang) {
+        html lang=[rendered.lang] {
             head {
                 meta charset="UTF-8";
                 meta name="viewport" content="width=device-width, initial-scale=1";
