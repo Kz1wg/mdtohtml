@@ -63,7 +63,8 @@ pub fn gen_mdcss(content_width: &str, table_scale: f64) -> String {
 html { overflow-x: hidden; }
 
 body {
-    font-family: 'Segoe UI', Arial, sans-serif;
+    /* 各 OS の標準のフォント（GitHub と同じ）。日本語などの字形は、html 要素の lang 属性に合わせてブラウザが選ぶ */
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif;
     line-height: 1.6;
     color: var(--color-text);
     max-width: var(--content-width);
@@ -244,7 +245,7 @@ pre code {
     display: block;
     padding: 16px;
     overflow-x: auto;
-    font-family: Consolas, 'Cascadia Code', Monaco, monospace;
+    font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
     font-size: 0.9em;
     line-height: 1.5;
     /* 色は syntect の inline style が上書きするため不要 */
@@ -256,7 +257,7 @@ code {
     color: var(--color-inline-code-text);
     border: 1px solid var(--color-inline-code-border);
     border-radius: 4px;
-    font-family: Consolas, 'Cascadia Code', Monaco, monospace;
+    font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
     font-size: 0.9em;
     padding: 2px 5px;
 }
@@ -280,7 +281,7 @@ pre.mermaid {
     border: 1px solid var(--color-border);
     border-radius: 6px;
     padding: 16px;
-    font-family: Consolas, 'Cascadia Code', Monaco, monospace;
+    font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
     font-size: 0.9em;
     line-height: 1.5;
     white-space: pre;

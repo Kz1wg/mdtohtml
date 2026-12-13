@@ -4,6 +4,7 @@ mod frontmatter;
 mod highlight;
 mod i18n;
 mod katex;
+mod lang;
 mod linebreak;
 mod mermaid;
 mod mycss;
@@ -521,6 +522,8 @@ struct Rendered {
     links: Vec<PathBuf>,
     /// ページの題名（メタデータの title、無ければ最初の # 見出し）
     title: Option<String>,
+    /// 文書の言語（<html lang> に使う）
+    lang: &'static str,
 }
 
 /// Markdown の解釈の設定（変換と、リンク先の見出しの確認で同じものを使う）
@@ -555,6 +558,7 @@ fn render_markdown(md: &str, src: &Path, base_dir: &Path, opts: &ConvertOptions)
     });
 
     let mut events = transform_events(raw_events);
+    let lang = lang::detect(&events);
     let title = meta.and_then(frontmatter::title).or_else(|| first_h1_text(&events));
     if let Some(meta) = meta {
         events.insert(0, Event::Html(frontmatter::html(meta).into()));
@@ -576,7 +580,7 @@ fn render_markdown(md: &str, src: &Path, base_dir: &Path, opts: &ConvertOptions)
 
     let mut html_out = String::new();
     push_html(&mut html_out, events.into_iter());
-    Rendered { html: html_out, has_math, has_toc, has_mermaid, links, title }
+    Rendered { html: html_out, has_math, has_toc, has_mermaid, links, title, lang }
 }
 
 /// 最初の # 見出しの文字（ページの題名に使う）
@@ -1131,7 +1135,7 @@ fn convert_md(target: &Path, opts: &ConvertOptions) -> MyResult<Vec<PathBuf>> {
 
     let markup = html! {
         (DOCTYPE)
-        html {
+        html lang=(rendered.lang) {
             head {
                 meta charset="UTF-8";
                 meta name="viewport" content="width=device-width, initial-scale=1";
