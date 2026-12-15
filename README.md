@@ -102,6 +102,7 @@ mdtohtml -e --offline report.md     # a fully self-contained HTML file with no e
 
 The HTML file is written next to the source file, with the extension changed to `.html`.
 An existing HTML file with the same name is overwritten.
+If two inputs such as `spec.md` and `spec.markdown` would both write to `spec.html` in one run, the first result is kept and the later input is reported as an error (exit code `1`).
 Supported extensions are `.md`, `.markdown`, and `.mdown`.
 
 ## Options
@@ -109,7 +110,7 @@ Supported extensions are `.md`, `.markdown`, and `.mdown`.
 | Option | Description |
 |---|---|
 | `--toc` | Add a table of contents built from `##` and `###` headings |
-| `-e`, `--embed-images` | Embed local images into the HTML as base64 |
+| `-e`, `--embed-images` | Embed local images as base64, including paths with a query such as `figure.png?v=2` |
 | `--offline` | Embed KaTeX (used for math) and Mermaid (used for diagrams) in the HTML so the file makes no external requests |
 | `-l`, `--md-links` | Rewrite links to Markdown files so they point to the `.html` files |
 | `-r`, `--recursive` | Also convert the Markdown files that are linked to (implies `-l`) |
@@ -271,7 +272,8 @@ With `-r`, the linked Markdown files are converted too (and `-l` is turned on).
 - Only files under the folder of the file you specified are followed
   - Links to files outside that folder are not converted and keep their `.md` extension
   - If a matching `.html` file already exists, the link points to it instead
-- Each file is converted only once, so circular links do not cause loops
+- Each path is converted only once, so circular links do not cause loops
+- A symbolic link to a file uses its own name. If `alias.md` points to `spec.md` and the document links to both, you get both `alias.html` and `spec.html`. Relative links are resolved from each file’s location. Both the symbolic link and its target must be inside the folders being followed
 - At most 30 files are converted in one run
 
 ## Notes

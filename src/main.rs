@@ -59,6 +59,7 @@ const AFTER_LONG_HELP_JA: &str = "\
 
 出力:
   - HTML は元の Markdown と同じフォルダに、拡張子を .html に変えた名前で保存する（同名のファイルがあれば上書きする）
+  - 1 回の実行で複数の入力が同じ HTML に出力される場合は、最初の結果を残し、後の入力をエラーにする
   - 生成したファイルは「生成しました: <パス>」の形で標準出力に表示する
   - 表示の色は、ページの右上（目次を左に出しているときは目次の上）のボタンで自動（OS の設定に合わせる）・ライト・ダークに切り替えられる。開いたときの色は --theme で決める（既定は自動）。選んだものは覚えず、開き直すと元に戻る。印刷は常にライト
   - 変換できる拡張子は .md / .markdown / .mdown
@@ -98,6 +99,7 @@ Examples:
 
 Output:
   - Each HTML file is written next to its Markdown file, with the extension changed to .html (an existing file with the same name is overwritten)
+  - If two inputs would write to the same HTML file in one run, the first result is kept and the second input is reported as an error
   - Each generated file is printed to standard output as \"Generated: <path>\"
   - The buttons at the top right of the page (above the table of contents when it is shown on the left) switch the colors between Auto (follow the OS), Light, and Dark. The colors when the page is opened are set with --theme (default: Auto). The choice is not remembered; reopening the page goes back to the initial colors. Printing is always light
   - Supported extensions: .md / .markdown / .mdown
@@ -192,8 +194,8 @@ fn arg_helps() -> Vec<(&'static str, &'static str, &'static str, Option<&'static
         ("embed_images", output,
             tr!("ローカル画像を HTML に埋め込む", "Embed local images into the HTML"),
             Some(tr!(
-                "base64 で埋め込み、HTML 1 ファイルで共有できるようにする。URL で指定した画像は埋め込まない。",
-                "Images are embedded as base64, so the HTML file can be shared on its own. Images referenced by URL are not embedded."))),
+                "base64 で埋め込み、HTML 1 ファイルで共有できるようにする。図.png?v=2 のようなクエリ付きの画像も埋め込む。外部 URL の画像は埋め込まない。",
+                "Images are embedded as base64, so the HTML file can be shared on its own. Local images can include a query such as figure.png?v=2. Remote images are left unchanged."))),
         ("offline", output,
             tr!("数式・図の表示に使う KaTeX・Mermaid を埋め込み、外部に通信しない HTML にする",
                 "Embed KaTeX and Mermaid (used for math and diagrams) so the HTML makes no external requests"),
@@ -208,8 +210,8 @@ fn arg_helps() -> Vec<(&'static str, &'static str, &'static str, Option<&'static
         ("recursive", links,
             tr!("リンク先の Markdown もたどって一括変換する（-l を含む）", "Also convert the Markdown files that are linked to (implies -l)"),
             Some(tr!(
-                "互いにリンクした文書を、ブラウザでリンクをたどって読める HTML 一式にする。たどるのは、最初に指定したファイルのフォルダ以下だけ。同じファイルは 1 回だけ変換し、一度に変換するのは最大 30 ファイルまで。",
-                "Turns a set of linked documents into HTML pages you can click through in a browser. Only files under the folder of the file you specified are followed. Each file is converted once, up to 30 files per run."))),
+                "互いにリンクした文書を、ブラウザでリンクをたどって読める HTML 一式にする。たどるのは、最初に指定したファイルのフォルダ以下だけ。同じパスは 1 回だけ変換する。ファイルへのシンボリックリンクはその名前で HTML を作る。一度に変換するのは最大 30 ファイルまで。",
+                "Turns a set of linked documents into HTML pages you can click through in a browser. Only files under the folder of the file you specified are followed. Each path is converted once, up to 30 files per run. For a symbolic link to a file, the HTML uses the name of the link."))),
         ("width", look,
             tr!("本文の最大幅（既定: 800px。例: 1000, 90%, 60em）", "Maximum width of the body text (default: 800px; e.g. 1000, 90%, 60em)"),
             Some(tr!(
@@ -371,15 +373,15 @@ fn parse_table_scale(s: &str) -> Result<f64, String> {
 /// --width の値を検証し、CSS で使える長さに正規化する
 fn parse_width(s: &str) -> Result<String, String> {
     let s = s.trim();
-    if !s.is_empty() && s.chars().all(|c| c.is_ascii_digit() || c == '.') {
-        return Ok(format!("{s}px"));
-    }
     let num_end = s
         .find(|c: char| !(c.is_ascii_digit() || c == '.'))
         .unwrap_or(s.len());
-    let unit = &s[num_end..];
-    if num_end > 0 && matches!(unit, "px" | "%" | "em" | "rem" | "vw" | "ch") {
-        Ok(s.to_string())
+    let (number, unit) = s.split_at(num_end);
+    // CSS では .5 は数値だが、5. は数値と記号に分かれる。
+    if !number.ends_with('.') && number.parse::<f64>().is_ok_and(f64::is_finite)
+        && matches!(unit, "" | "px" | "%" | "em" | "rem" | "vw" | "ch")
+    {
+        Ok(if unit.is_empty() { format!("{s}px") } else { s.to_string() })
     } else {
         Err(tr!(
             format!("不正な幅指定です: {s}（例: 1000, 1000px, 90%, 60em）"),
@@ -471,7 +473,7 @@ fn convert_one(target: &Path, opts: &ConvertOptions) -> Option<Vec<PathBuf>> {
 const MAX_RECURSIVE_FILES: usize = 30;
 
 /// 変換対象の管理。暴走防止のため次の3つを守る:
-/// 1. 同じファイル（正規化した絶対パスで判定）は1回の処理で1度しか変換しない
+/// 1. 同じ入力パスは1度しか変換しない。別名のシンボリックリンクは出力名も異なる
 /// 2. 辿るのは最初に指定したファイルのフォルダ以下だけ
 /// 3. 辿って追加するファイルは全体で MAX_RECURSIVE_FILES 個まで
 struct Converter<'a> {
@@ -479,7 +481,7 @@ struct Converter<'a> {
     recursive: bool,
     /// 辿ってよい範囲（最初に指定したファイルのフォルダ）
     roots: Vec<PathBuf>,
-    /// 変換対象として登録済みのファイル（正規化済み）
+    /// 変換対象として登録済みの入力パス
     known: HashSet<PathBuf>,
     /// 範囲外・上限超過の通知を繰り返さないための記録
     notified: HashSet<PathBuf>,
@@ -500,33 +502,46 @@ impl<'a> Converter<'a> {
     /// (変換したファイル数, 変換できなかったファイル数) を返す
     fn process(&mut self, starts: &[PathBuf]) -> (usize, usize) {
         let mut queue: VecDeque<PathBuf> = VecDeque::new();
-        let mut queued_now: HashSet<PathBuf> = HashSet::new();
         for s in starts {
-            let key = canonical(s).unwrap_or_else(|_| s.clone());
-            if !queued_now.insert(key.clone()) {
-                continue; // 同じファイルの重複指定
+            let key = input_path(s).unwrap_or_else(|_| s.clone());
+            if self.known.insert(key) {
+                queue.push_back(s.clone());
             }
-            self.known.insert(key);
-            queue.push_back(s.clone());
         }
 
+        // 今回生成した HTML だけを保護する。前回の出力は通常どおり更新する。
+        let mut written = HashMap::<PathBuf, PathBuf>::new();
         let mut count = 0;
         let mut failed = 0;
         while let Some(path) = queue.pop_front() {
+            let output = path.with_extension("html");
+            if let Ok(key) = canonical(&output)
+                && let Some(first) = written.get(&key)
+            {
+                eprintln!("{}", tr!(
+                    format!("出力先が重複しています: {}（{} から生成済みのため {} をスキップ）", output.display(), first.display(), path.display()),
+                    format!("Output conflict: {} was already generated from {}. Skipping {}", output.display(), first.display(), path.display())
+                ));
+                failed += 1;
+                continue;
+            }
             let Some(links) = convert_one(&path, self.opts) else {
                 failed += 1;
                 continue;
             };
+            if let Ok(key) = canonical(&output) {
+                written.insert(key, path);
+            }
             count += 1;
             if !self.recursive {
                 continue;
             }
             for link in links {
-                let Ok(c) = canonical(&link) else { continue };
+                let Ok(c) = input_path(&link) else { continue };
                 if self.known.contains(&c) {
                     continue; // 変換済み・登録済み（循環リンクもここで止まる）
                 }
-                if !in_scope(&c, &self.roots) {
+                if !input_in_scope(&c, &self.roots) {
                     continue; // 範囲外（通知はリンク書き換え時に済んでいる）。安全弁として再確認
                 }
                 if self.known.len() >= MAX_RECURSIVE_FILES {
@@ -585,18 +600,31 @@ fn tidy_path(path: &Path) -> PathBuf {
     out
 }
 
+/// 出力名はリンクの名前で決まるので、ファイル自体がシンボリックリンクなら親だけ正規化する。
+fn input_path(path: &Path) -> std::io::Result<PathBuf> {
+    if path.is_symlink() {
+        let absolute = env::current_dir()?.join(path);
+        if let (Some(parent), Some(name)) = (absolute.parent(), absolute.file_name()) {
+            return Ok(canonical(parent)?.join(name));
+        }
+    }
+    canonical(path)
+}
+
 /// 最初に指定したファイルのフォルダ（正規化済み）を、辿ってよい範囲として返す
 fn scope_roots(initial: &[PathBuf]) -> Vec<PathBuf> {
     initial
         .iter()
-        .filter_map(|p| canonical(p).ok())
+        .filter_map(|p| input_path(p).ok())
         .filter_map(|p| p.parent().map(Path::to_path_buf))
         .collect()
 }
 
-/// 正規化済みのパスが範囲内か
-fn in_scope(canonical: &Path, roots: &[PathBuf]) -> bool {
-    roots.iter().any(|r| canonical.starts_with(r))
+/// リンクの名前で HTML を書く場所と、読み取る Markdown の実体を両方確かめる。
+/// path は input_path で正規化したもの。
+fn input_in_scope(path: &Path, roots: &[PathBuf]) -> bool {
+    let inside = |p: &Path| roots.iter().any(|root| p.starts_with(root));
+    inside(path) && (!path.is_symlink() || canonical(path).is_ok_and(|real| inside(&real)))
 }
 
 // ── Markdown レンダラー ──────────────────────────────────────────────────────
@@ -1120,23 +1148,22 @@ fn rewrite_md_links(
             }
         }
 
-        if let Some(roots) = scope {
-            let inside = canonical(&local).is_ok_and(|c| in_scope(&c, roots));
-            if !inside {
-                if local.with_extension("html").is_file() {
-                    eprintln!("{}", tr!(
-                        format!("範囲外のため変換しません（既存の .html にリンク）: {}", shown.display()),
-                        format!("Outside the folder, not converted (linked to the existing .html): {}", shown.display())
-                    ));
-                    *dest_url = CowStr::from(new_url);
-                } else {
-                    eprintln!("{}", tr!(
-                        format!("範囲外のため変換しません（リンクは .md のまま）: {}", shown.display()),
-                        format!("Outside the folder, not converted (the link keeps .md): {}", shown.display())
-                    ));
-                }
-                continue;
+        if let Some(roots) = scope
+            && !input_path(&local).is_ok_and(|path| input_in_scope(&path, roots))
+        {
+            if local.with_extension("html").is_file() {
+                eprintln!("{}", tr!(
+                    format!("範囲外のため変換しません（既存の .html にリンク）: {}", shown.display()),
+                    format!("Outside the folder, not converted (linked to the existing .html): {}", shown.display())
+                ));
+                *dest_url = CowStr::from(new_url);
+            } else {
+                eprintln!("{}", tr!(
+                    format!("範囲外のため変換しません（リンクは .md のまま）: {}", shown.display()),
+                    format!("Outside the folder, not converted (the link keeps .md): {}", shown.display())
+                ));
             }
+            continue;
         }
 
         *dest_url = CowStr::from(new_url);
@@ -1222,10 +1249,14 @@ fn embed_images(events: &mut [Event], base_dir: &Path) {
 }
 
 fn image_to_data_uri(url: &str, base_dir: &Path) -> Option<String> {
-    if url.contains("://") || url.starts_with("data:") {
+    // %23 などをファイル名として扱えるよう、区切ってからデコードする。
+    let (resource, fragment) = url.split_at(url.find('#').unwrap_or(url.len()));
+    let file = resource.split_once('?').map_or(resource, |(path, _)| path);
+    if file.contains("://") || file.starts_with("//") || file.starts_with("data:") {
         return None; // リモート画像・埋め込み済みは対象外
     }
-    let mime = match Path::new(url)
+    let path = base_dir.join(percent_decode(file));
+    let mime = match path
         .extension()?
         .to_str()?
         .to_ascii_lowercase()
@@ -1241,9 +1272,8 @@ fn image_to_data_uri(url: &str, base_dir: &Path) -> Option<String> {
         "avif" => "image/avif",
         _ => return None,
     };
-    let path = base_dir.join(percent_decode(url));
     match fs::read(&path) {
-        Ok(bytes) => Some(format!("data:{mime};base64,{}", base64_encode(&bytes))),
+        Ok(bytes) => Some(format!("data:{mime};base64,{}{fragment}", base64_encode(&bytes))),
         Err(e) => {
             eprintln!("{}", tr!(
                 format!("画像を埋め込めませんでした [{}]: {}", path.display(), e),
