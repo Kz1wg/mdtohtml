@@ -133,3 +133,74 @@ fn width_requires_a_css_number() {
         );
     }
 }
+
+#[test]
+fn check_follows_links_only_with_recursive_and_never_writes_html() {
+    let f = Fixture::new("check-recursive");
+    f.write("index.md", "# A\n\n[B](b.md#heading) [local](#a-1)\n\n# A\n\n![ok](a%20b.png?v=2) ![remote](https://example.org/x.png) [ext](//example.org/a.md)");
+    f.write("a b.png", "png");
+    f.write("b.md", "# Heading\n\n[back](index.md) [missing](gone.md)");
+    f.write("index.html", "unchanged");
+    let out = f.run(&["--check", "index.md"]);
+    assert!(out.status.success());
+    assert!(out.stderr.is_empty());
+    let out = f.run(&["--check", "-r", "-e", "--toc", "index.md"]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(String::from_utf8(out.stderr).unwrap().contains("gone.md"));
+    assert!(
+        String::from_utf8(out.stdout)
+            .unwrap()
+            .contains("Files checked: 2. Problems: 1")
+    );
+    f.write("b.md", "# Heading\n\n[back](index.md)");
+    assert!(f.run(&["--check", "-r", "index.md"]).status.success());
+    assert_eq!(f.read("index.html"), "unchanged");
+    assert!(!f.0.join("b.html").exists());
+}
+
+#[test]
+fn check_reports_all_problems_and_conversion_still_allows_warnings() {
+    let f = Fixture::new("check-issues");
+    f.write("index.md", "# A {#dup}\n\n## B {#dup}\n\n[bad](#nope) [other](b.md#wrong) ![image](gone.png?v=2) [missing](lost.md)\n\n`[ignored](code.md)`");
+    f.write("b.md", "# Heading");
+    let out = f.run(&["--check", "index.md"]);
+    assert_eq!(out.status.code(), Some(1));
+    let errors = String::from_utf8(out.stderr).unwrap();
+    for problem in ["#dup", "#nope", "b.md#wrong", "gone.png", "lost.md"] {
+        assert!(errors.contains(problem), "{errors}");
+    }
+    assert!(
+        String::from_utf8(out.stdout)
+            .unwrap()
+            .contains("Problems: 5")
+    );
+    assert!(!f.0.join("index.html").exists());
+    assert!(f.run(&["-l", "-e", "index.md"]).status.success());
+    assert!(f.0.join("index.html").is_file());
+}
+
+#[test]
+fn check_detects_conflicts_before_output_exists() {
+    let f = Fixture::new("check-conflict");
+    f.write("index.md", "[a](spec.md) [b](spec.markdown)");
+    f.write("spec.md", "# First");
+    f.write("spec.markdown", "# Second\n\n[bad](#missing)");
+    let out = f.run(&["--check", "-r", "index.md"]);
+    assert_eq!(out.status.code(), Some(1));
+    let errors = String::from_utf8(out.stderr).unwrap();
+    assert!(errors.contains("spec.html") && errors.contains("#missing"));
+    assert!(!f.0.join("spec.html").exists());
+    assert!(!f.0.join("index.html").exists());
+}
+
+#[test]
+fn incomplete_recursive_check_fails() {
+    let f = Fixture::new("check-limit");
+    for i in 0..31 {
+        f.write(&format!("{i}.md"), &format!("[next]({}.md)", (i + 1) % 31));
+    }
+    let out = f.run(&["--check", "-r", "0.md"]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(String::from_utf8(out.stderr).unwrap().contains("30.md"));
+    assert!(!f.0.join("0.html").exists());
+}

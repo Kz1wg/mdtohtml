@@ -94,6 +94,7 @@ To try it without installing, run something like `cargo run -- test.markdown` in
 ```bash
 mdtohtml README.md                  # generates README.html
 mdtohtml a.md b.md docs/*.md        # convert several files at once
+mdtohtml --check -r docs/index.md   # check documents and links without writing HTML
 mdtohtml -r --toc docs/index.md     # convert index.md and every document it links to, ready to click through
 mdtohtml -e report.md               # embed images so the HTML is a single shareable file
 mdtohtml --toc spec.md              # add a table of contents
@@ -112,6 +113,7 @@ Supported extensions are `.md`, `.markdown`, and `.mdown`.
 | `--toc` | Add a table of contents built from `##` and `###` headings |
 | `-e`, `--embed-images` | Embed local images as base64, including paths with a query such as `figure.png?v=2` |
 | `--offline` | Embed KaTeX (used for math) and Mermaid (used for diagrams) in the HTML so the file makes no external requests |
+| `--check` | Check links, images, heading IDs and output paths without writing HTML |
 | `-l`, `--md-links` | Rewrite links to Markdown files so they point to the `.html` files |
 | `-r`, `--recursive` | Also convert the Markdown files that are linked to (implies `-l`) |
 | `--width <WIDTH>` | Maximum width of the body text (default `800px`). A plain number is treated as px; values such as `90%` or `60em` also work |
@@ -169,7 +171,7 @@ The agent will then turn the documents it writes into HTML without being asked e
 - `mdtohtml --help` explains everything (`-h` shows only a summary)
 - Each generated file is printed to standard output as `Generated: <path>` (`生成しました: <path>` in Japanese)
 - Set `MDTOHTML_LANG=en` (or `ja`) to fix the output language
-- Exit codes: `0` = every file was converted, `1` = some files could not be converted (reasons go to standard error), `2` = invalid arguments. Warnings (a link target not found, an image that could not be embedded, and so on) also go to standard error, but the file is still converted and the exit code stays `0`
+- Exit codes for conversion: `0` = every file was converted, `1` = some files could not be converted (reasons go to standard error), `2` = invalid arguments. Warnings (a link target not found, an image that could not be embedded, and so on) also go to standard error, but the file is still converted and the exit code stays `0`
 
 ## Supported Markdown
 
@@ -275,6 +277,19 @@ With `-r`, the linked Markdown files are converted too (and `-l` is turned on).
 - Each path is converted only once, so circular links do not cause loops
 - A symbolic link to a file uses its own name. If `alias.md` points to `spec.md` and the document links to both, you get both `alias.html` and `spec.html`. Relative links are resolved from each file’s location. Both the symbolic link and its target must be inside the folders being followed
 - At most 30 files are converted in one run
+
+## Check documents without writing HTML (`--check`)
+
+Run `mdtohtml --check docs/index.md` to check the following without creating or updating HTML. You can omit `-l` and `-e`.
+
+- Missing Markdown files and missing anchors in the same or another Markdown document
+- Missing local files referenced by Markdown image syntax
+- Duplicate explicit heading IDs within a document
+- Conflicting HTML output paths among the documents checked
+
+Use `mdtohtml --check -r docs/index.md` to check inside linked documents too. The usual scope and limit for `-r` apply. External URLs and image contents are skipped.
+
+Details go to standard error and counts go to standard output. Exit codes are `0` for a clean check, `1` for problems including read failures and hitting the recursion limit, and `2` for invalid arguments.
 
 ## Notes
 

@@ -50,6 +50,8 @@ const AFTER_LONG_HELP_JA: &str = "\
 使用例:
   mdtohtml spec.md
       spec.md と同じフォルダに spec.html を生成する
+  mdtohtml --check -r index.md
+      HTML を作らずに index.md とリンク先の文書を検査する
   mdtohtml --toc docs/*.md
       複数のファイルを、目次付きでまとめて変換する
   mdtohtml -r --toc index.md
@@ -75,10 +77,10 @@ const AFTER_LONG_HELP_JA: &str = "\
   数式・図を含む文書だけ、表示用の KaTeX・Mermaid を CDN（jsDelivr）から読み込む（バージョン固定・SRI 付き）。ネットにつながらない環境で見るとき、社外に渡すとき、外部への通信を避けたいときは --offline を付ける。
 
 終了コード:
-  0  すべてのファイルを変換できた
-  1  変換できなかったファイルがある（理由は標準エラー出力に表示する）
+  0  すべてのファイルを変換できた（--check では問題なし）
+  1  --check で問題が見つかった、または変換できなかったファイルがある（理由は標準エラー出力に表示する）
   2  引数の指定が正しくない
-  警告（リンク先が見つからない、画像を埋め込めないなど）は標準エラー出力に表示するが、そのファイルは変換するので終了コードは 0 のまま
+  通常の変換では、警告（リンク先が見つからない、画像を埋め込めないなど）は標準エラー出力に表示するが、そのファイルは変換するので終了コードは 0 のまま
 
 表示言語:
   MDTOHTML_LANG（ja / en）、LC_ALL・LC_MESSAGES・LANG、OS の言語設定の順に見て、日本語か英語で表示する。目次の見出し（目次 / Contents）も同じ言語になる。
@@ -90,6 +92,8 @@ const AFTER_LONG_HELP_EN: &str = "\
 Examples:
   mdtohtml spec.md
       Write spec.html next to spec.md
+  mdtohtml --check -r index.md
+      Check index.md and linked documents without writing HTML
   mdtohtml --toc docs/*.md
       Convert several files, each with a table of contents
   mdtohtml -r --toc index.md
@@ -115,10 +119,10 @@ External requests:
   Only documents that contain math or diagrams load KaTeX / Mermaid from a CDN (jsDelivr), with pinned versions and SRI. Use --offline to view files without a network connection, to share them outside your organization, or to avoid external requests.
 
 Exit codes:
-  0  every file was converted
-  1  some files could not be converted (reasons go to standard error)
+  0  every file was converted or --check found no problems
+  1  --check found problems or some files could not be converted (reasons go to standard error)
   2  invalid arguments
-  Warnings (a link target not found, an image that could not be embedded, and so on) go to standard error, but the file is still converted and the exit code stays 0
+  During conversion, warnings (a link target not found, an image that could not be embedded, and so on) go to standard error, but the file is still converted and the exit code stays 0
 
 Language:
   Messages are shown in Japanese or English, based on MDTOHTML_LANG (ja / en), LC_ALL / LC_MESSAGES / LANG, or the OS language, in that order. The table of contents title (目次 / Contents) follows the same language.
@@ -145,6 +149,9 @@ struct Cli {
     offline: bool,
 
     // ── リンク ──
+    #[arg(long)]
+    check: bool,
+
     #[arg(short = 'l', long)]
     md_links: bool,
 
@@ -202,6 +209,11 @@ fn arg_helps() -> Vec<(&'static str, &'static str, &'static str, Option<&'static
             Some(tr!(
                 "既定では CDN から読み込む。埋め込むのは数式・図を含む文書だけで、その HTML は大きくなる（数式は約 650KB、図は約 5.8MB 増える）。-e と一緒に使うと、完全に 1 ファイルで完結する。",
                 "By default they are loaded from a CDN. Only documents with math or diagrams are affected, and those files get larger (about 650 KB for math and 5.8 MB for diagrams). Together with -e, the file is fully self-contained."))),
+        ("check", links,
+            tr!("HTML を作らずに文書を検査する", "Check documents without writing HTML"),
+            Some(tr!(
+                "Markdown のリンク先と見出し、ローカル画像、見出しの ID と出力先の重複を調べる。-l や -e は不要。-r でリンク先の文書内も検査する。外部 URL は調べない。問題があれば終了コードは 1。",
+                "Check Markdown links and anchors, local images, duplicate heading IDs and output conflicts. No need for -l or -e. Add -r to check inside linked documents too. External URLs are skipped. Exit code 1 indicates a problem."))),
         ("md_links", links,
             tr!("Markdown へのリンクを .html へのリンクに書き換える", "Rewrite links to Markdown files so they point to the .html files"),
             Some(tr!(
@@ -343,6 +355,7 @@ fn spec_width(arg: &clap::Arg) -> usize {
 
 /// 変換時のオプション
 struct ConvertOptions {
+    check: bool,
     embed_images: bool,
     width: String,
     table_scale: f64,
@@ -393,6 +406,7 @@ fn parse_width(s: &str) -> Result<String, String> {
 fn main() -> MyResult<()> {
     let cli = Cli::from_arg_matches(&command().get_matches()).unwrap_or_else(|e| e.exit());
     let opts = ConvertOptions {
+        check: cli.check,
         embed_images: cli.embed_images,
         width: cli.width,
         table_scale: cli.table_scale,
@@ -416,8 +430,17 @@ fn main() -> MyResult<()> {
     }
 
     let mut conv = Converter::new(&opts, cli.recursive);
-    let (count, failed) = conv.process(&cli.filename);
-    if cli.recursive {
+    let (count, failed, issues) = conv.process(&cli.filename);
+    if cli.check {
+        let problems = issues + failed;
+        println!("{}", tr!(
+            format!("{count} ファイルを検査しました。問題は {problems} 件です"),
+            format!("Files checked: {count}. Problems: {problems}")
+        ));
+        if problems > 0 {
+            std::process::exit(1);
+        }
+    } else if cli.recursive {
         println!("{}", tr!(format!("{count} ファイル変換しました"), format!("Converted {count} {}", if count == 1 { "file" } else { "files" })));
     }
     if failed > 0 {
@@ -430,9 +453,15 @@ fn main() -> MyResult<()> {
     Ok(())
 }
 
-/// 1ファイルを変換し、文書内のローカル Markdown リンク先（存在するもの）を返す。
+#[derive(Default)]
+struct Report {
+    links: Vec<PathBuf>,
+    issues: usize,
+}
+
+/// 1 ファイルを変換または検査し、再帰処理でたどるリンクと問題の件数を返す。
 /// 変換できなかったときは理由を標準エラー出力に表示して None を返す
-fn convert_one(target: &Path, opts: &ConvertOptions) -> Option<Vec<PathBuf>> {
+fn process_one(target: &Path, opts: &ConvertOptions) -> Option<Report> {
     if !target.is_file() {
         eprintln!("{}", tr!(
             format!("スキップ: {} はファイルではありません", target.display()),
@@ -441,8 +470,15 @@ fn convert_one(target: &Path, opts: &ConvertOptions) -> Option<Vec<PathBuf>> {
         return None;
     }
     match target.extension().and_then(|e| e.to_str()) {
-        Some("md" | "markdown" | "mdown") => match convert_md(target, opts) {
-            Ok(links) => Some(links),
+        Some("md" | "markdown" | "mdown") => match process_md(target, opts) {
+            Ok(report) => Some(report),
+            Err(e) if opts.check => {
+                eprintln!("{}", tr!(
+                    format!("検査エラー [{}]: {}", target.display(), e),
+                    format!("Check failed [{}]: {}", target.display(), e)
+                ));
+                None
+            }
             Err(e) => {
                 eprintln!("{}", tr!(
                     format!("変換エラー [{}]: {}", target.display(), e),
@@ -499,8 +535,8 @@ impl<'a> Converter<'a> {
     }
 
     /// starts を変換し、--recursive ならリンク先の未変換ファイルも辿って変換する。
-    /// (変換したファイル数, 変換できなかったファイル数) を返す
-    fn process(&mut self, starts: &[PathBuf]) -> (usize, usize) {
+    /// (処理したファイル数, 処理できなかったファイル数, 検査で見つかった問題数) を返す
+    fn process(&mut self, starts: &[PathBuf]) -> (usize, usize, usize) {
         let mut queue: VecDeque<PathBuf> = VecDeque::new();
         for s in starts {
             let key = input_path(s).unwrap_or_else(|_| s.clone());
@@ -513,30 +549,36 @@ impl<'a> Converter<'a> {
         let mut written = HashMap::<PathBuf, PathBuf>::new();
         let mut count = 0;
         let mut failed = 0;
+        let mut issues = 0;
         while let Some(path) = queue.pop_front() {
             let output = path.with_extension("html");
-            if let Ok(key) = canonical(&output)
-                && let Some(first) = written.get(&key)
-            {
+            // 検査時は HTML がまだ存在しなくても出力先を比較する。
+            let key = canonical(&output).unwrap_or_else(|_| {
+                input_path(&path).unwrap_or_else(|_| path.clone()).with_extension("html")
+            });
+            if let Some(first) = written.get(&key) {
                 eprintln!("{}", tr!(
-                    format!("出力先が重複しています: {}（{} から生成済みのため {} をスキップ）", output.display(), first.display(), path.display()),
-                    format!("Output conflict: {} was already generated from {}. Skipping {}", output.display(), first.display(), path.display())
+                    format!("出力先が重複しています: {}（{} と {}）", output.display(), first.display(), path.display()),
+                    format!("Output conflict: {} ({} and {})", output.display(), first.display(), path.display())
                 ));
-                failed += 1;
-                continue;
+                if !self.opts.check {
+                    failed += 1;
+                    continue;
+                }
+                issues += 1;
             }
-            let Some(links) = convert_one(&path, self.opts) else {
+            let Some(report) = process_one(&path, self.opts) else {
                 failed += 1;
                 continue;
             };
-            if let Ok(key) = canonical(&output) {
-                written.insert(key, path);
-            }
+            let key = if self.opts.check { key } else { canonical(&output).unwrap_or(key) };
+            written.entry(key).or_insert(path);
+            issues += report.issues;
             count += 1;
             if !self.recursive {
                 continue;
             }
-            for link in links {
+            for link in report.links {
                 let Ok(c) = input_path(&link) else { continue };
                 if self.known.contains(&c) {
                     continue; // 変換済み・登録済み（循環リンクもここで止まる）
@@ -546,6 +588,14 @@ impl<'a> Converter<'a> {
                 }
                 if self.known.len() >= MAX_RECURSIVE_FILES {
                     if self.notified.insert(c.clone()) {
+                        if self.opts.check {
+                            issues += 1;
+                            eprintln!("{}", tr!(
+                                format!("上限 {MAX_RECURSIVE_FILES} ファイルに達したため検査できません: {}", c.display()),
+                                format!("Check limit of {MAX_RECURSIVE_FILES} files reached, skipped: {}", c.display())
+                            ));
+                            continue;
+                        }
                         eprintln!("{}", tr!(
                             format!(
                                 "上限 {MAX_RECURSIVE_FILES} ファイルに達したため変換しません（このファイルへのリンクは切れます）: {}",
@@ -563,7 +613,7 @@ impl<'a> Converter<'a> {
                 queue.push_back(c);
             }
         }
-        (count, failed)
+        (count, failed, issues)
     }
 
 }
@@ -698,7 +748,7 @@ fn render_markdown(md: &str, src: &Path, base_dir: &Path, opts: &ConvertOptions)
     }
     let links = if opts.md_links {
         let own_ids = anchor_ids(&events);
-        rewrite_md_links(&mut events, src, base_dir, opts.scope.as_deref(), &own_ids)
+        rewrite_md_links(&mut events, src, base_dir, opts, &own_ids).links
     } else {
         Vec::new()
     };
@@ -1103,10 +1153,10 @@ fn rewrite_md_links(
     events: &mut [Event],
     src: &Path,
     base_dir: &Path,
-    scope: Option<&[PathBuf]>,
+    opts: &ConvertOptions,
     own_ids: &HashSet<String>,
-) -> Vec<PathBuf> {
-    let mut found = Vec::new();
+) -> Report {
+    let mut report = Report::default();
     // リンク先の文書ごとの見出しの id（同じ文書を何度も読まないよう覚えておく。読めなければ None）
     let mut target_ids: HashMap<PathBuf, Option<HashSet<String>>> = HashMap::new();
     for ev in events.iter_mut() {
@@ -1115,6 +1165,7 @@ fn rewrite_md_links(
         // ページ内リンク（#見出し）は、この文書に見出しがあるか確かめる
         if let Some(fragment) = dest_url.strip_prefix('#') {
             if let Some(fragment) = missing_anchor(fragment, own_ids) {
+                report.issues += 1;
                 eprintln!("{}", tr!(
                     format!("警告: リンク先の見出しが見つかりません: #{fragment}（{}）", src.display()),
                     format!("Warning: linked heading not found: #{fragment} (in {})", src.display())
@@ -1128,6 +1179,14 @@ fn rewrite_md_links(
         let shown = tidy_path(&local); // メッセージ用（.. を整えたもの）
 
         if !local.is_file() {
+            report.issues += 1;
+            if opts.check {
+                eprintln!("{}", tr!(
+                    format!("リンク先の Markdown が見つかりません: {}（{} からのリンク）", shown.display(), src.display()),
+                    format!("Linked Markdown file not found: {} (linked from {})", shown.display(), src.display())
+                ));
+                continue;
+            }
             eprintln!("{}", tr!(
                 format!("警告: リンク先の Markdown が見つかりません（リンクは .md のまま）: {}", shown.display()),
                 format!("Warning: linked Markdown file not found (the link keeps .md): {}", shown.display())
@@ -1140,7 +1199,15 @@ fn rewrite_md_links(
             let ids = target_ids
                 .entry(local.clone())
                 .or_insert_with(|| fs::read_to_string(&local).ok().map(|md| markdown_anchor_ids(&md)));
+            if opts.check && ids.is_none() {
+                report.issues += 1;
+                eprintln!("{}", tr!(
+                    format!("リンク先の見出しを確認できません: {}（{} からのリンク）", shown.display(), src.display()),
+                    format!("Cannot check linked heading: {} (linked from {})", shown.display(), src.display())
+                ));
+            }
             if let Some(fragment) = ids.as_ref().and_then(|ids| missing_anchor(fragment, ids)) {
+                report.issues += 1;
                 eprintln!("{}", tr!(
                     format!("警告: リンク先の見出しが見つかりません: {}#{fragment}（{} からのリンク）", shown.display(), src.display()),
                     format!("Warning: linked heading not found: {}#{fragment} (linked from {})", shown.display(), src.display())
@@ -1148,9 +1215,12 @@ fn rewrite_md_links(
             }
         }
 
-        if let Some(roots) = scope
+        if let Some(roots) = opts.scope.as_deref()
             && !input_path(&local).is_ok_and(|path| input_in_scope(&path, roots))
         {
+            if opts.check {
+                continue; // 範囲外の文書内は検査しない
+            }
             if local.with_extension("html").is_file() {
                 eprintln!("{}", tr!(
                     format!("範囲外のため変換しません（既存の .html にリンク）: {}", shown.display()),
@@ -1166,10 +1236,12 @@ fn rewrite_md_links(
             continue;
         }
 
-        *dest_url = CowStr::from(new_url);
-        found.push(local);
+        if !opts.check {
+            *dest_url = CowStr::from(new_url);
+        }
+        report.links.push(local);
     }
-    found
+    report
 }
 
 /// リンクの # 以降（%E8%AA%8D のような形も読み解く）が ids に無ければ、その見出しの名前を返す。
@@ -1207,7 +1279,7 @@ fn percent_decode(s: &str) -> String {
 /// リンク先が Markdown ファイルなら (書き換え後の URL, パス部分) を返す。
 /// 外部 URL・mailto・ページ内アンカー・他の拡張子は None
 fn md_link_to_html(url: &str) -> Option<(String, String)> {
-    if url.is_empty() || url.starts_with('#') || has_url_scheme(url) {
+    if url.is_empty() || url.starts_with('#') || url.starts_with("//") || has_url_scheme(url) {
         return None;
     }
     // パス部分と、? や # 以降（クエリ・アンカー）を分ける
@@ -1248,14 +1320,18 @@ fn embed_images(events: &mut [Event], base_dir: &Path) {
     }
 }
 
-fn image_to_data_uri(url: &str, base_dir: &Path) -> Option<String> {
+fn local_image<'a>(url: &'a str, base_dir: &Path) -> Option<(PathBuf, &'a str)> {
     // %23 などをファイル名として扱えるよう、区切ってからデコードする。
     let (resource, fragment) = url.split_at(url.find('#').unwrap_or(url.len()));
     let file = resource.split_once('?').map_or(resource, |(path, _)| path);
     if file.contains("://") || file.starts_with("//") || file.starts_with("data:") {
         return None; // リモート画像・埋め込み済みは対象外
     }
-    let path = base_dir.join(percent_decode(file));
+    Some((base_dir.join(percent_decode(file)), fragment))
+}
+
+fn image_to_data_uri(url: &str, base_dir: &Path) -> Option<String> {
+    let (path, fragment) = local_image(url, base_dir)?;
     let mime = match path
         .extension()?
         .to_str()?
@@ -1316,8 +1392,49 @@ fn escape_html(s: &str) -> String {
 
 // ── ファイル変換 ─────────────────────────────────────────────────────────────
 
-fn convert_md(target: &Path, opts: &ConvertOptions) -> MyResult<Vec<PathBuf>> {
+/// HTML の組み立てや画像の読み込みをせず、変換と同じ規則でリンクを検査する。
+fn check_md(md: &str, src: &Path, opts: &ConvertOptions) -> Report {
+    let base = src.parent().unwrap_or_else(|| Path::new("."));
+    let (_, body) = frontmatter::split(md);
+    let mut events = parse_markdown(body);
+    let mut ids = HashSet::new();
+    let mut issues = 0;
+    for id in heading_ids(&events) {
+        if !ids.insert(id.clone()) {
+            issues += 1;
+            eprintln!("{}", tr!(
+                format!("見出しの ID が重複しています: #{id}（{}）", src.display()),
+                format!("Duplicate heading ID: #{id} (in {})", src.display())
+            ));
+        }
+    }
+    for event in &events {
+        match event {
+            Event::Html(html) | Event::InlineHtml(html) => ids.extend(html_ids(html)),
+            Event::Start(Tag::Image { dest_url, .. }) => {
+                if let Some((path, _)) = local_image(dest_url, base)
+                    && !path.is_file()
+                {
+                    issues += 1;
+                    eprintln!("{}", tr!(
+                        format!("画像が見つかりません: {}（{}）", path.display(), src.display()),
+                        format!("Image not found: {} (in {})", path.display(), src.display())
+                    ));
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut report = rewrite_md_links(&mut events, src, base, opts, &ids);
+    report.issues += issues;
+    report
+}
+
+fn process_md(target: &Path, opts: &ConvertOptions) -> MyResult<Report> {
     let markdownstr = fs::read_to_string(target)?;
+    if opts.check {
+        return Ok(check_md(&markdownstr, target, opts));
+    }
 
     // 出力先パスを組み立て
     let mut out_path = env::current_dir()?;
@@ -1371,7 +1488,7 @@ fn convert_md(target: &Path, opts: &ConvertOptions) -> MyResult<Vec<PathBuf>> {
         format!("生成しました: {}", out_path.display()),
         format!("Generated: {}", out_path.display())
     ));
-    Ok(rendered.links)
+    Ok(Report { links: rendered.links, issues: 0 })
 }
 
 #[cfg(test)]
@@ -1537,6 +1654,7 @@ mod tests {
         fs::write(dir.join("sub/図.png"), b"png").unwrap();
 
         let opts = ConvertOptions {
+            check: false,
             embed_images: true,
             width: "800px".into(),
             table_scale: 1.2,
