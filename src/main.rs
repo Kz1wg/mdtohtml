@@ -13,7 +13,7 @@ mod toc;
 mod wrap;
 
 use clap::{CommandFactory, FromArgMatches, Parser};
-use maud::{html, PreEscaped, DOCTYPE};
+use maud::{html, Html, DOCTYPE};
 use pulldown_cmark::{self, html::push_html, CodeBlockKind, CowStr, Event, Tag, TagEnd};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::env;
@@ -1471,14 +1471,14 @@ fn process_md(target: &Path, opts: &ConvertOptions) -> MyResult<Report> {
                 meta charset="UTF-8";
                 meta name="viewport" content="width=device-width, initial-scale=1";
                 title { (rendered.title.as_deref().unwrap_or(&filetitle)) }
-                style { (PreEscaped(mdcss)) }
-                @if rendered.has_math { (PreEscaped(katex::head(opts.offline))) }
-                @if rendered.has_mermaid { (PreEscaped(mermaid::head(opts.offline))) }
+                style { (Html::from_already_escaped(mdcss)) }
+                @if rendered.has_math { (Html::from_already_escaped_const(katex::head(opts.offline))) }
+                @if rendered.has_mermaid { (Html::from_already_escaped_const(mermaid::head(opts.offline))) }
             }
             body {
-                (PreEscaped(theme::toggle_html(opts.theme)))
-                (PreEscaped(rendered.html))
-                @if rendered.has_toc { (PreEscaped(toc::TOC_SCRIPT)) }
+                (Html::from_already_escaped(theme::toggle_html(opts.theme)))
+                (Html::from_already_escaped(rendered.html))
+                @if rendered.has_toc { (Html::from_already_escaped_const(toc::TOC_SCRIPT)) }
             }
         }
     };
