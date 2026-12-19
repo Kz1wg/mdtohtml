@@ -99,6 +99,18 @@ __DARK_REFS__    }
     .theme-toggle { display: none; }
 }
 
+/* -r でたどって作ったページの先頭の、入り口の文書へ戻るリンク。
+   右上に固定した表示の色の切り替えボタンと重ならないよう、右を空け、印刷には出さない */
+nav.doc-nav {
+    margin-right: 100px;
+    font-size: 0.9em;
+}
+nav.doc-nav a { color: var(--color-text-muted); }
+nav.doc-nav a:hover { color: var(--color-link); }
+@media print {
+    nav.doc-nav { display: none; }
+}
+
 /* =====================================================================
    ベーススタイル
    ===================================================================== */

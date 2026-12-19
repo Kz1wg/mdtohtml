@@ -279,6 +279,7 @@ With `-r`, the linked Markdown files are converted too (and `-l` is turned on).
 - Each path is converted only once, so circular links do not cause loops
 - A symbolic link to a file uses its own name. If `alias.md` points to `spec.md` and the document links to both, you get both `alias.html` and `spec.html`. Relative links are resolved from each file’s location. Both the symbolic link and its target must be inside the folders being followed
 - At most 30 files are converted in one run
+- Each page reached by following links gets a small link back to the document you specified (for example `← Project docs`) at its top, showing that document's title
 
 ## Check documents without writing HTML (`--check`)
 

@@ -223,3 +223,29 @@ fn numbered_headings_can_be_linked_by_number() {
     assert!(html.contains("<span id=\"4\" class=\"heading-alias\"></span>"), "{html}");
     assert!(html.contains("<span id=\"D-01\" class=\"heading-alias\"></span>"), "{html}");
 }
+
+#[test]
+fn recursive_pages_link_back_to_the_entry() {
+    let f = Fixture::new("doc-nav");
+    fs::create_dir_all(f.0.join("00_状態 と予定")).unwrap();
+    f.write("index.md", "# doc の入り口\n\n[plan](00_状態%20と予定/plan.md) [top](top.md)\n");
+    f.write("00_状態 と予定/plan.md", "# Plan\n\n[top](../top.md)\n");
+    f.write("top.md", "no heading\n");
+    assert!(f.run(&["-r", "index.md"]).status.success());
+
+    assert!(!f.read("index.html").contains("doc-nav\""), "起点には付けない");
+    let plan = f.read("00_状態 と予定/plan.html");
+    assert!(
+        plan.contains("<nav class=\"doc-nav\"><a href=\"../index.html\">← doc の入り口</a></nav>"),
+        "{plan}"
+    );
+    assert!(f.read("top.html").contains("<a href=\"index.html\">← doc の入り口</a>"));
+
+    // 起点に題名がなければファイル名。-r なしでは付けない
+    f.write("start.md", "[top](top.md)\n");
+    assert!(f.run(&["-r", "start.md"]).status.success());
+    // top.md は index.md と start.md のどちらからもたどれるが、この実行の起点は start.md
+    assert!(f.read("top.html").contains("<a href=\"start.html\">← start</a>"));
+    assert!(f.run(&["top.md"]).status.success());
+    assert!(!f.read("top.html").contains("doc-nav\""));
+}

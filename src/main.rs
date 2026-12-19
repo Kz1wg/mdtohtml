@@ -224,8 +224,8 @@ fn arg_helps() -> Vec<(&'static str, &'static str, &'static str, Option<&'static
         ("recursive", links,
             tr!("リンク先の Markdown もたどって一括変換する（-l を含む）", "Also convert the Markdown files that are linked to (implies -l)"),
             Some(tr!(
-                "互いにリンクした文書を、ブラウザでリンクをたどって読める HTML 一式にする。たどるのは、最初に指定したファイルのフォルダ以下だけ。同じパスは 1 回だけ変換する。ファイルへのシンボリックリンクはその名前で HTML を作る。一度に変換するのは最大 30 ファイルまで。",
-                "Turns a set of linked documents into HTML pages you can click through in a browser. Only files under the folder of the file you specified are followed. Each path is converted once, up to 30 files per run. For a symbolic link to a file, the HTML uses the name of the link."))),
+                "互いにリンクした文書を、ブラウザでリンクをたどって読める HTML 一式にする。たどるのは、最初に指定したファイルのフォルダ以下だけ。同じパスは 1 回だけ変換する。ファイルへのシンボリックリンクはその名前で HTML を作る。一度に変換するのは最大 30 ファイルまで。たどって変換したページの先頭には、最初に指定した文書へ戻るリンクを置く。",
+                "Turns a set of linked documents into HTML pages you can click through in a browser. Only files under the folder of the file you specified are followed. Each path is converted once, up to 30 files per run. For a symbolic link to a file, the HTML uses the name of the link. Each page reached by following links starts with a link back to the file you specified."))),
         ("width", look,
             tr!("本文の最大幅（既定: 800px。例: 1000, 90%, 60em）", "Maximum width of the body text (default: 800px; e.g. 1000, 90%, 60em)"),
             Some(tr!(
@@ -459,11 +459,21 @@ fn main() -> MyResult<()> {
 struct Report {
     links: Vec<PathBuf>,
     issues: usize,
+    /// ページの題名（-r でたどったページの、入り口へ戻るリンクの文字に使う）
+    title: Option<String>,
+}
+
+/// -r でたどって作ったページの先頭に置く、入り口の文書へ戻るリンク
+struct Nav {
+    /// ページから入り口の HTML への相対パス（URL の形）
+    href: String,
+    /// 入り口の文書の題名
+    label: String,
 }
 
 /// 1 ファイルを変換または検査し、再帰処理でたどるリンクと問題の件数を返す。
 /// 変換できなかったときは理由を標準エラー出力に表示して None を返す
-fn process_one(target: &Path, opts: &ConvertOptions) -> Option<Report> {
+fn process_one(target: &Path, opts: &ConvertOptions, nav: Option<&Nav>) -> Option<Report> {
     if !target.is_file() {
         eprintln!("{}", tr!(
             format!("スキップ: {} はファイルではありません", target.display()),
@@ -472,7 +482,7 @@ fn process_one(target: &Path, opts: &ConvertOptions) -> Option<Report> {
         return None;
     }
     match target.extension().and_then(|e| e.to_str()) {
-        Some("md" | "markdown" | "mdown") => match process_md(target, opts) {
+        Some("md" | "markdown" | "mdown") => match process_md(target, opts, nav) {
             Ok(report) => Some(report),
             Err(e) if opts.check => {
                 eprintln!("{}", tr!(
@@ -539,20 +549,32 @@ impl<'a> Converter<'a> {
     /// starts を変換し、--recursive ならリンク先の未変換ファイルも辿って変換する。
     /// (処理したファイル数, 処理できなかったファイル数, 検査で見つかった問題数) を返す
     fn process(&mut self, starts: &[PathBuf]) -> (usize, usize, usize) {
-        let mut queue: VecDeque<PathBuf> = VecDeque::new();
+        // キューの各パスと、どの起点（コマンドで指定したファイル）からたどったか。
+        // 起点自身は None。起点は先に変換されるので、たどったページを変換するときには
+        // 起点の題名が分かっている
+        let mut queue: VecDeque<(PathBuf, Option<usize>)> = VecDeque::new();
+        // 起点ごとの (正規化したパス, 題名)。変換できなかった起点は題名が None で、戻るリンクを付けない
+        let mut origins: Vec<(PathBuf, Option<String>)> = Vec::new();
         for s in starts {
             let key = input_path(s).unwrap_or_else(|_| s.clone());
-            if self.known.insert(key) {
-                queue.push_back(s.clone());
+            if self.known.insert(key.clone()) {
+                queue.push_back((s.clone(), None));
+                origins.push((key, None));
             }
         }
+        let mut next_origin = 0;
 
         // 今回生成した HTML だけを保護する。前回の出力は通常どおり更新する。
         let mut written = HashMap::<PathBuf, PathBuf>::new();
         let mut count = 0;
         let mut failed = 0;
         let mut issues = 0;
-        while let Some(path) = queue.pop_front() {
+        while let Some((path, from)) = queue.pop_front() {
+            // 起点なら、自分の番号（origins の何番目か）
+            let origin = from.unwrap_or_else(|| {
+                next_origin += 1;
+                next_origin - 1
+            });
             let output = path.with_extension("html");
             // 検査時は HTML がまだ存在しなくても出力先を比較する。
             let key = canonical(&output).unwrap_or_else(|_| {
@@ -569,10 +591,22 @@ impl<'a> Converter<'a> {
                 }
                 issues += 1;
             }
-            let Some(report) = process_one(&path, self.opts) else {
+            let nav = from.and_then(|i| {
+                let (start, title) = &origins[i];
+                let title = title.as_ref()?;
+                let page = input_path(&path).ok()?;
+                Some(Nav { href: relative_href(page.parent()?, &start.with_extension("html")), label: title.clone() })
+            });
+            let Some(report) = process_one(&path, self.opts, nav.as_ref()) else {
                 failed += 1;
                 continue;
             };
+            if from.is_none() {
+                let (start, title) = &mut origins[origin];
+                *title = Some(report.title.clone().unwrap_or_else(|| {
+                    start.file_stem().map_or_else(String::new, |s| s.to_string_lossy().into_owned())
+                }));
+            }
             let key = if self.opts.check { key } else { canonical(&output).unwrap_or(key) };
             written.entry(key).or_insert(path);
             issues += report.issues;
@@ -612,7 +646,7 @@ impl<'a> Converter<'a> {
                     continue;
                 }
                 self.known.insert(c.clone());
-                queue.push_back(c);
+                queue.push_back((c, Some(origin)));
             }
         }
         (count, failed, issues)
@@ -650,6 +684,30 @@ fn tidy_path(path: &Path) -> PathBuf {
         }
     }
     out
+}
+
+/// フォルダ from_dir からファイル to への相対 URL（どちらも正規化した絶対パス）。
+/// 各部分の空白・%・#・? などは %XX にする
+fn relative_href(from_dir: &Path, to: &Path) -> String {
+    let from: Vec<_> = from_dir.components().collect();
+    let target: Vec<_> = to.components().collect();
+    let common = from.iter().zip(&target).take_while(|(a, b)| a == b).count();
+    let mut parts: Vec<String> = vec!["..".to_string(); from.len() - common];
+    parts.extend(target[common..].iter().map(|c| {
+        let mut out = String::new();
+        for ch in c.as_os_str().to_string_lossy().chars() {
+            if matches!(ch, ' ' | '%' | '#' | '?' | '"' | '<' | '>' | '\\') {
+                let mut buf = [0; 4];
+                for b in ch.encode_utf8(&mut buf).bytes() {
+                    out.push_str(&format!("%{b:02X}"));
+                }
+            } else {
+                out.push(ch);
+            }
+        }
+        out
+    }));
+    parts.join("/")
 }
 
 /// 出力名はリンクの名前で決まるので、ファイル自体がシンボリックリンクなら親だけ正規化する。
@@ -1488,7 +1546,7 @@ fn check_md(md: &str, src: &Path, opts: &ConvertOptions) -> Report {
     report
 }
 
-fn process_md(target: &Path, opts: &ConvertOptions) -> MyResult<Report> {
+fn process_md(target: &Path, opts: &ConvertOptions, nav: Option<&Nav>) -> MyResult<Report> {
     let markdownstr = fs::read_to_string(target)?;
     if opts.check {
         return Ok(check_md(&markdownstr, target, opts));
@@ -1535,6 +1593,9 @@ fn process_md(target: &Path, opts: &ConvertOptions) -> MyResult<Report> {
             }
             body {
                 (Html::from_already_escaped(theme::toggle_html(opts.theme)))
+                @if let Some(nav) = nav {
+                    nav class="doc-nav" { a href=(nav.href) { "← " (nav.label) } }
+                }
                 (Html::from_already_escaped(rendered.html))
                 @if rendered.has_toc { (Html::from_already_escaped_const(toc::TOC_SCRIPT)) }
             }
@@ -1546,7 +1607,7 @@ fn process_md(target: &Path, opts: &ConvertOptions) -> MyResult<Report> {
         format!("生成しました: {}", out_path.display()),
         format!("Generated: {}", out_path.display())
     ));
-    Ok(Report { links: rendered.links, issues: 0 })
+    Ok(Report { links: rendered.links, issues: 0, title: rendered.title })
 }
 
 #[cfg(test)]
@@ -1658,6 +1719,14 @@ mod tests {
         for id in ["概要", "概要-1", "custom", "code-と-太字", "raw"] {
             assert!(ids.contains(id), "{id} in {ids:?}");
         }
+    }
+
+    #[test]
+    fn relative_hrefs() {
+        let p = |s: &str| PathBuf::from(s);
+        assert_eq!(relative_href(&p("/d"), &p("/d/index.html")), "index.html");
+        assert_eq!(relative_href(&p("/d/a/b"), &p("/d/index.html")), "../../index.html");
+        assert_eq!(relative_href(&p("/d/a"), &p("/d/x y/目次#1.html")), "../x%20y/目次%231.html");
     }
 
     #[test]
