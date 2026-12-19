@@ -99,6 +99,21 @@ cargo install --path .
 After installing, you can run `mdtohtml` from any directory.
 To try it without installing, run something like `cargo run -- test.markdown` in the project directory.
 
+### Updating
+
+How you update depends on how you installed mdtohtml. If you do not remember, run `mdtohtml --install-info`. It lists every `mdtohtml` on your PATH in the order they are used, with the version, how each was installed, and the commands to update or remove it.
+
+| Installed with | Update | Remove |
+|---|---|---|
+| Install script (macOS / Linux) | Run the same `curl … \| sh` command again | `rm ~/.local/bin/mdtohtml` |
+| Install script (Windows) | Run the same `irm … \| iex` command again | Delete `%LOCALAPPDATA%\Programs\mdtohtml` and remove it from your user PATH |
+| `cargo install mdtohtml-cli` | `cargo install mdtohtml-cli` (replaces it when a newer version exists) | `cargo uninstall mdtohtml-cli` |
+| `cargo install --path .` | `cargo install --path .` in the source folder | `cargo uninstall mdtohtml-cli` |
+
+- Use only one of these. Installing with both the install script and cargo puts `mdtohtml` in two places (`~/.local/bin` and `~/.cargo/bin`), and the one earlier on your PATH is used. If you update only one, the old version keeps running
+- `mdtohtml -V` tells you when there is more than one `mdtohtml` on your PATH, and the install scripts tell you about other copies after installing
+- `cargo install mdtohtml` (without `-cli`) installs a different tool with the same command name. `mdtohtml --install-info` tells you if that happened
+
 ## Usage
 
 ```bash
@@ -135,6 +150,7 @@ Supported extensions are `.md`, `.markdown`, and `.mdown`.
 | `--help-mermaid` | Show how to write Mermaid diagrams: common diagram types, examples (including a Gantt chart for schedules), and caveats |
 | `--help-math` | Show how to write math, with examples and caveats (such as `$` signs for amounts) |
 | `--help-css` | Show the color variables and classes you can change with `--css`, with an example |
+| `--install-info` | Show every `mdtohtml` on your PATH with its version, how it was installed, and how to update or remove it |
 | `-V`, `--version` | Show version |
 
 ### Language

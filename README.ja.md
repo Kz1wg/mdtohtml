@@ -99,6 +99,21 @@ cargo install --path .
 インストールすると、どのフォルダからでも `mdtohtml` コマンドを使えます。
 インストールせずに試すときは、プロジェクトのフォルダで `cargo run -- test.markdown` のように実行します。
 
+### 更新する
+
+更新のしかたは、入れ方によって違います。どれで入れたか分からないときは `mdtohtml --install-info` を実行します。PATH 上の `mdtohtml` を使われる順にすべて並べ、版・入れ方・更新と削除のコマンドを表示します。
+
+| 入れ方 | 更新 | 削除 |
+|---|---|---|
+| インストールスクリプト（macOS / Linux） | 同じ `curl … \| sh` をもう一度実行する | `rm ~/.local/bin/mdtohtml` |
+| インストールスクリプト（Windows） | 同じ `irm … \| iex` をもう一度実行する | `%LOCALAPPDATA%\Programs\mdtohtml` を消し、ユーザーの PATH からも外す |
+| `cargo install mdtohtml-cli` | `cargo install mdtohtml-cli`（新しい版があれば入れ替わる） | `cargo uninstall mdtohtml-cli` |
+| `cargo install --path .` | ソースのフォルダで `cargo install --path .` | `cargo uninstall mdtohtml-cli` |
+
+- 入れ方はどれか 1 つにします。インストールスクリプトと cargo の両方で入れると、`mdtohtml` が 2 か所（`~/.local/bin` と `~/.cargo/bin`）に入り、PATH で先にあるほうが使われます。片方だけ更新すると、古い版が動き続けます
+- PATH 上に `mdtohtml` が 2 つ以上あると、`mdtohtml -V` が知らせます。インストールスクリプトも、入れたあとでほかの場所の `mdtohtml` を知らせます
+- `cargo install mdtohtml`（`-cli` なし）と打つと、同じコマンド名の別のツールが入ります。`mdtohtml --install-info` で気づけます
+
 ## 使い方
 
 ```bash
@@ -135,6 +150,7 @@ HTML は、元の Markdown と同じフォルダに、拡張子を `.html` に�
 | `--help-mermaid` | Mermaid の図の書き方を表示する。よく使う図の種類、例（工程表のガントチャートを含む）、注意点 |
 | `--help-math` | 数式の書き方を、例と注意点（金額の `$` など）と一緒に表示する |
 | `--help-css` | `--css` で変えられる色の変数とクラスの一覧を、例と一緒に表示する |
+| `--install-info` | PATH 上の `mdtohtml` をすべて、版・入れ方・更新と削除のコマンドと一緒に表示する |
 | `-V`, `--version` | バージョンを表示する |
 
 ### 表示言語

@@ -3,6 +3,7 @@ mod footnote;
 mod frontmatter;
 mod highlight;
 mod i18n;
+mod install_info;
 mod katex;
 mod lang;
 mod linebreak;
@@ -80,9 +81,13 @@ const AFTER_LONG_HELP_JA: &str = "\
 
 終了コード:
   0  すべてのファイルを変換できた（--check では問題なし）
-  1  --check で問題が見つかった、または変換できなかったファイルがある（理由は標準エラー出力に表示する）
+  1  --check で問題が見つかった、変換できなかったファイルがある（理由は標準エラー出力に表示する）、または --install-info で重なりや別のツールが見つかった
   2  引数の指定が正しくない
   通常の変換では、警告（リンク先が見つからない、画像を埋め込めないなど）は標準エラー出力に表示するが、そのファイルは変換するので終了コードは 0 のまま
+
+更新:
+  入れ方によって更新のしかたが違う。インストールスクリプトで入れたときはインストールと同じコマンドをもう一度、cargo で入れたときは cargo\u{A0}install\u{A0}mdtohtml-cli を実行する。どれで入れたか分からないときは、mdtohtml\u{A0}--install-info で確かめる（PATH 上の mdtohtml をすべて、更新・削除のコマンドと一緒に表示する）。
+  インストールスクリプトと cargo の両方で入れると 2 か所に入り、PATH で先にあるほうが使われる。片方だけ更新すると古い版が動き続けるので、使わないほうは削除する。
 
 表示言語:
   MDTOHTML_LANG（ja / en）、LC_ALL・LC_MESSAGES・LANG、OS の言語設定の順に見て、日本語か英語で表示する。目次の見出し（目次 / Contents）も同じ言語になる。
@@ -123,9 +128,13 @@ External requests:
 
 Exit codes:
   0  every file was converted or --check found no problems
-  1  --check found problems or some files could not be converted (reasons go to standard error)
+  1  --check found problems, some files could not be converted (reasons go to standard error), or --install-info found more than one mdtohtml or a different tool
   2  invalid arguments
   During conversion, warnings (a link target not found, an image that could not be embedded, and so on) go to standard error, but the file is still converted and the exit code stays 0
+
+Updating:
+  How to update depends on how mdtohtml was installed: run the same one-line install command again if you used the install script, or cargo\u{A0}install\u{A0}mdtohtml-cli if you used cargo. If you do not remember, run mdtohtml\u{A0}--install-info (it lists every mdtohtml on your PATH with the commands to update or remove it).
+  Installing with both the install script and cargo puts mdtohtml in two places, and the one earlier on your PATH is used. Updating only one leaves the old version running, so remove the one you do not use.
 
 Language:
   Messages are shown in Japanese or English, based on MDTOHTML_LANG (ja / en), LC_ALL / LC_MESSAGES / LANG, or the OS language, in that order. The table of contents title (目次 / Contents) follows the same language.
@@ -139,7 +148,7 @@ Caveat:
 #[command(name = "mdtohtml", version, disable_help_flag = true, disable_version_flag = true)]
 struct Cli {
     // 書き方の説明（--help-mermaid など）だけを見るときは、ファイルを指定しなくてよい
-    #[arg(required_unless_present_any = ["help_mermaid", "help_math", "help_css"], value_name = "FILE")]
+    #[arg(required_unless_present_any = ["help_mermaid", "help_math", "help_css", "install_info", "version"], value_name = "FILE")]
     filename: Vec<PathBuf>,
 
     // ── 出力の内容 ──
@@ -192,8 +201,12 @@ struct Cli {
     #[arg(long)]
     help_css: bool,
 
-    #[arg(short = 'V', long, action = clap::ArgAction::Version)]
-    version: Option<bool>,
+    #[arg(long)]
+    install_info: bool,
+
+    // 版の行は clap と同じ形（mdtohtml x.y.z）で出し、PATH 上の重なりがあれば標準エラー出力に一言足す
+    #[arg(short = 'V', long)]
+    version: bool,
 }
 
 /// オプションごとの (id, 見出し, -h 用の説明, --help 用の追加説明)
@@ -270,6 +283,11 @@ fn arg_helps() -> Vec<(&'static str, &'static str, &'static str, Option<&'static
         ("help_css", other,
             tr!("--css で変えられる色の変数とクラスの一覧を、例と一緒に表示する", "Show the color variables and classes you can change with --css, with an example"),
             None),
+        ("install_info", other,
+            tr!("入っている場所・版・入れ方と、更新・削除のコマンドを表示する", "Show where mdtohtml is installed, its version, how it was installed, and how to update or remove it"),
+            Some(tr!(
+                "PATH 上の mdtohtml を、使われる順にすべて表示する。2 か所以上にあるとき、同じ名前の別のツールがあるときは終了コード 1。",
+                "Lists every mdtohtml on your PATH in the order they are used. Exit code 1 if there is more than one, or if one is a different tool with the same name."))),
         ("version", other, tr!("バージョンを表示する", "Show version"), None),
     ]
 }
@@ -441,6 +459,14 @@ fn parse_width(s: &str) -> Result<String, String> {
 
 fn main() -> MyResult<()> {
     let cli = Cli::from_arg_matches(&command().get_matches()).unwrap_or_else(|e| e.exit());
+    if cli.version {
+        println!("mdtohtml {}", env!("CARGO_PKG_VERSION"));
+        install_info::warn_if_duplicated();
+        return Ok(());
+    }
+    if cli.install_info {
+        std::process::exit(if install_info::report() { 0 } else { 1 });
+    }
     let topics = [
         (cli.help_mermaid, topic_help::Topic::Mermaid),
         (cli.help_math, topic_help::Topic::Math),
