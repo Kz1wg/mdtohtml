@@ -186,6 +186,8 @@ The agent will then turn the documents it writes into HTML without being asked e
   - Examples: `## Getting Started` → `#getting-started`, `## 設定方法` → `#設定方法`
   - Duplicate headings get `-1`, `-2`, and so on
   - To set an id yourself, write `## Heading {#custom-id}`
+- Short ids for numbered headings: a heading that starts with a number or an ID, such as `## 4. Results`, `### 5-1. Limits`, or `### D-01 Decision`, can also be linked as `#4`, `#5-1`, or `#D-01`. Write a reference to a section as `[section 4](plan.md#4)`
+  - The short id is added only when no other heading in the document starts with the same number and it differs from every heading id
 
 ### Math and diagram examples
 

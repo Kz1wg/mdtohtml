@@ -136,11 +136,13 @@ h2 { font-size: 2em; }
 h3 { font-size: 1.5em; }
 
 /* リンク（#見出し）で飛んだとき、見出しを上端から少し離し、一瞬ハイライトする */
-h1, h2, h3, h4, h5, h6 {
+h1, h2, h3, h4, h5, h6, .heading-alias {
     scroll-margin-top: 16px;
 }
 
-h1:target, h2:target, h3:target, h4:target, h5:target, h6:target {
+/* 番号で始まる見出しの短い id（#4、#D-01）で飛んだときも、見出しをハイライトする */
+h1:target, h2:target, h3:target, h4:target, h5:target, h6:target,
+:is(h1, h2, h3, h4, h5, h6):has(> .heading-alias:target) {
     animation: target-flash 2s ease-out;
     border-radius: 4px;
 }

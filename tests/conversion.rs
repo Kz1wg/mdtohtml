@@ -204,3 +204,22 @@ fn incomplete_recursive_check_fails() {
     assert!(String::from_utf8(out.stderr).unwrap().contains("30.md"));
     assert!(!f.0.join("0.html").exists());
 }
+
+#[test]
+fn numbered_headings_can_be_linked_by_number() {
+    let f = Fixture::new("heading-alias");
+    f.write("index.md", "# Index\n\n[ch. 4](plan.md#4) [D-01](plan.md#D-01) [here](#1)\n\n## 1. Intro\n");
+    f.write("plan.md", "# Plan\n\n## 4. Review\n\n### D-01 Decision\n");
+    let out = f.run(&["--check", "index.md"]);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+
+    f.write("index.md", "# Index\n\n[missing](plan.md#9)\n");
+    let out = f.run(&["--check", "index.md"]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("plan.md#9"));
+
+    assert!(f.run(&["plan.md"]).status.success());
+    let html = f.read("plan.html");
+    assert!(html.contains("<span id=\"4\" class=\"heading-alias\"></span>"), "{html}");
+    assert!(html.contains("<span id=\"D-01\" class=\"heading-alias\"></span>"), "{html}");
+}

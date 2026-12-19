@@ -72,6 +72,7 @@ const AFTER_LONG_HELP_JA: &str = "\
   - 脚注（本文[^1] と [^1]:\u{A0}補足。文書の最後にまとめる）
   - 文書の先頭の --- で囲んだメタデータ（title: など。小さな表にし、title はページの題名にする）
   - 見出しの id の自動付与（GitHub と同じ規則。##\u{A0}見出し\u{A0}{#id} で手動指定）
+  - 番号や ID で始まる見出し（##\u{A0}4.\u{A0}評価、###\u{A0}D-01\u{A0}決定）には、#4・#D-01 でも飛べる。節への参照は [4章](plan.md#4) のように書ける
 
 外部への通信:
   数式・図を含む文書だけ、表示用の KaTeX・Mermaid を CDN（jsDelivr）から読み込む（バージョン固定・SRI 付き）。ネットにつながらない環境で見るとき、社外に渡すとき、外部への通信を避けたいときは --offline を付ける。
@@ -114,6 +115,7 @@ Supported syntax:
   - Footnotes (text[^1] and [^1]:\u{A0}Note, collected at the end of the document)
   - Front matter between --- lines at the top (shown as a small table; title: becomes the page title)
   - Automatic heading ids (same rules as GitHub; set one yourself with ##\u{A0}Heading\u{A0}{#id})
+  - Headings that start with a number or an ID (##\u{A0}4.\u{A0}Results, ###\u{A0}D-01\u{A0}Decision) can also be linked as #4 or #D-01, so a reference to a section can be written as [section 4](plan.md#4)
 
 External requests:
   Only documents that contain math or diagrams load KaTeX / Mermaid from a CDN (jsDelivr), with pinned versions and SRI. Use --offline to view files without a network connection, to share them outside your organization, or to avoid external requests.
@@ -819,7 +821,11 @@ fn html_ids(html: &str) -> Vec<String> {
 fn markdown_anchor_ids(md: &str) -> HashSet<String> {
     let (_, md) = frontmatter::split(md);
     let events = parse_markdown(md);
-    let mut ids: HashSet<String> = heading_ids(&events).into_iter().collect();
+    let mut ids = HashSet::new();
+    for h in heading_ids(&events) {
+        ids.extend(h.alias);
+        ids.insert(h.id);
+    }
     for e in &events {
         if let Event::Html(html) | Event::InlineHtml(html) = e {
             ids.extend(html_ids(html));
@@ -828,9 +834,16 @@ fn markdown_anchor_ids(md: &str) -> HashSet<String> {
     ids
 }
 
+/// 見出しの id と、番号・ID で始まる見出しに足す短い id
+struct HeadingId {
+    id: String,
+    /// `## 4. 評価` の `4`、`### D-01 …` の `D-01`。文書の中で 1 つに決まるときだけ
+    alias: Option<String>,
+}
+
 /// 見出しの id を文書の順に決める。手動で指定した id はそのまま、
 /// それ以外は GitHub と同じ規則で作り、重なれば "-1", "-2" … を付ける
-fn heading_ids(events: &[Event]) -> Vec<String> {
+fn heading_ids(events: &[Event]) -> Vec<HeadingId> {
     // 手動指定の id を先に登録し、自動生成の id と衝突しないようにする
     let mut used: HashSet<String> = events
         .iter()
@@ -840,13 +853,10 @@ fn heading_ids(events: &[Event]) -> Vec<String> {
         })
         .collect();
     let mut ids = Vec::new();
+    let mut aliases = Vec::new();
     let mut iter = events.iter();
     while let Some(e) = iter.next() {
         let Event::Start(Tag::Heading { id, .. }) = e else { continue };
-        if let Some(id) = id {
-            ids.push(id.to_string());
-            continue;
-        }
         let mut text = String::new();
         for inner in iter.by_ref() {
             match inner {
@@ -855,9 +865,46 @@ fn heading_ids(events: &[Event]) -> Vec<String> {
                 _ => {}
             }
         }
-        ids.push(unique_id(&slugify(&text), &mut used));
+        ids.push(match id {
+            Some(id) => id.to_string(),
+            None => unique_id(&slugify(&text), &mut used),
+        });
+        aliases.push(heading_alias(&text));
     }
-    ids
+    // 短い id は、ほかの見出しと重ならず、どの見出しの id とも違うときだけ付ける
+    let mut count: HashMap<&str, usize> = HashMap::new();
+    for alias in aliases.iter().flatten() {
+        *count.entry(alias).or_default() += 1;
+    }
+    let all_ids: HashSet<&str> = ids.iter().map(String::as_str).collect();
+    let keep: Vec<bool> = aliases
+        .iter()
+        .map(|a| a.as_deref().is_some_and(|a| count[a] == 1 && !all_ids.contains(a)))
+        .collect();
+    ids.into_iter()
+        .zip(aliases)
+        .zip(keep)
+        .map(|((id, alias), keep)| HeadingId { id, alias: alias.filter(|_| keep) })
+        .collect()
+}
+
+/// 見出しの先頭の番号・ID（`4.`、`5-1.`、`D-01`、`v0.7.0`）を、短い id にして返す。
+/// 英数字と . _ - の続きで、数字を含み、最後の . は除く。直後が空白・日本語などのときだけ
+/// （`10:00` のように ASCII の記号が続くものは番号とみなさない）
+fn heading_alias(text: &str) -> Option<String> {
+    let text = text.trim_start();
+    let end = text
+        .find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-')))
+        .unwrap_or(text.len());
+    if text[end..].chars().next().is_some_and(|c| c.is_ascii() && !c.is_ascii_whitespace()) {
+        return None;
+    }
+    let token = text[..end].strip_suffix('.').unwrap_or(&text[..end]);
+    let ok = token.len() <= 20
+        && token.starts_with(|c: char| c.is_ascii_alphanumeric())
+        && token.ends_with(|c: char| c.is_ascii_alphanumeric())
+        && token.contains(|c: char| c.is_ascii_digit());
+    ok.then(|| token.to_string())
 }
 
 /// コードブロックをハイライト済み HTML に置き換え、テーブルをラッパーで囲み、見出しに id を付ける
@@ -905,11 +952,19 @@ fn transform_events(events: Vec<Event>) -> Vec<Event> {
                 out.push(Event::End(TagEnd::Table));
                 out.push(Event::Html("</div>".into()));
             }
-            // 見出し: id が無ければ GitHub と同じ規則で自動生成した id を付ける
+            // 見出し: id が無ければ GitHub と同じ規則で自動生成した id を付ける。
+            // 番号・ID で始まる見出しには、短い id（#4、#D-01）で飛べる印も入れる
             Event::Start(Tag::Heading { level, id, classes, attrs }) => {
-                let auto = heading_ids.next();
-                let id = id.or_else(|| auto.map(CowStr::from));
+                let HeadingId { id: auto, alias } =
+                    heading_ids.next().expect("見出しの数と id の数は同じ");
+                let id = id.or(Some(CowStr::from(auto)));
                 out.push(Event::Start(Tag::Heading { level, id, classes, attrs }));
+                if let Some(alias) = alias {
+                    // alias は英数字と . _ - だけなので、エスケープは要らない
+                    out.push(Event::InlineHtml(
+                        format!("<span id=\"{alias}\" class=\"heading-alias\"></span>").into(),
+                    ));
+                }
             }
             _ => out.push(ev),
         }
@@ -1399,7 +1454,9 @@ fn check_md(md: &str, src: &Path, opts: &ConvertOptions) -> Report {
     let mut events = parse_markdown(body);
     let mut ids = HashSet::new();
     let mut issues = 0;
-    for id in heading_ids(&events) {
+    let headings = heading_ids(&events);
+    let aliases: Vec<String> = headings.iter().filter_map(|h| h.alias.clone()).collect();
+    for HeadingId { id, .. } in headings {
         if !ids.insert(id.clone()) {
             issues += 1;
             eprintln!("{}", tr!(
@@ -1408,6 +1465,7 @@ fn check_md(md: &str, src: &Path, opts: &ConvertOptions) -> Report {
             ));
         }
     }
+    ids.extend(aliases);
     for event in &events {
         match event {
             Event::Html(html) | Event::InlineHtml(html) => ids.extend(html_ids(html)),
@@ -1600,6 +1658,47 @@ mod tests {
         for id in ["概要", "概要-1", "custom", "code-と-太字", "raw"] {
             assert!(ids.contains(id), "{id} in {ids:?}");
         }
+    }
+
+    #[test]
+    fn heading_alias_rules() {
+        for (text, alias) in [
+            ("4. 評価で見ること", Some("4")),
+            ("5-1. 見送りの条件", Some("5-1")),
+            ("D-01 買いと売りの非対称", Some("D-01")),
+            ("B-21：OBV の向き", Some("B-21")),
+            ("1.2.3 Details", Some("1.2.3")),
+            ("v0.7.0", Some("v0.7.0")),
+            ("R0〜R4", Some("R0")),
+            ("10:00 の会議", None),     // ASCII の記号が続くものは番号ではない
+            ("Step one", None),          // 数字を含まない
+            ("概要", None),
+            ("-1 から", None),           // 英数字で始まらない
+            ("ABCDEFGHIJ0123456789X 長い", None),
+        ] {
+            assert_eq!(heading_alias(text).as_deref(), alias, "{text}");
+        }
+    }
+
+    #[test]
+    fn heading_aliases_are_unique_and_do_not_shadow_ids() {
+        let md = "# 1. はじめに\n\n## 2. 方針\n\n### 1. 重なる\n\n## 2026-12-18\n\n## A-1 手動 {#manual}\n";
+        let events = parse_markdown(md);
+        let aliases: Vec<Option<String>> = heading_ids(&events).into_iter().map(|h| h.alias).collect();
+        // 1 は 2 つの見出しで重なるので付けない。2026-12-18 は見出しの id と同じなので付けない
+        assert_eq!(aliases, [None, Some("2".into()), None, None, Some("A-1".into())]);
+        let ids = markdown_anchor_ids(md);
+        assert!(ids.contains("2") && ids.contains("A-1") && ids.contains("manual"));
+        assert!(!ids.contains("1"));
+
+        // 変換した HTML にも同じ id があり、目次の文字には入らない
+        let opts = ConvertOptions {
+            check: false, embed_images: false, width: "800px".into(), table_scale: 1.2, md_links: false,
+            scope: None, extra_css: Vec::new(), toc: true, offline: false, theme: theme::Theme::Auto,
+        };
+        let html = render_markdown(md, Path::new("t.md"), Path::new("."), &opts).html;
+        assert!(html.contains("<h2 id=\"2-方針\"><span id=\"2\" class=\"heading-alias\"></span>2. 方針</h2>"), "{html}");
+        assert!(html.contains("<a href=\"#2-方針\">2. 方針</a>"), "{html}");
     }
 
     #[test]
