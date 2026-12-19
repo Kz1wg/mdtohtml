@@ -186,6 +186,9 @@ jobs:
         run: |
           mdtohtml --version
           mdtohtml --version | grep -qxF "mdtohtml ${MDTOHTML_VERSION#v}"
+          # PATH 上に 1 つだけなので終了コード 0。スクリプトで入れたと判定されるか
+          MDTOHTML_LANG=en mdtohtml --install-info | tee info.txt
+          grep -q 'Installed with: install script' info.txt
           printf '# Test\n\n## Section\n' > check.md
           mdtohtml --toc check.md
           grep -q 'nav class="toc"' check.html
