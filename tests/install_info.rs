@@ -74,3 +74,22 @@ fn lists_every_install_and_flags_duplicates() {
 
     let _ = fs::remove_dir_all(&root);
 }
+
+#[test]
+fn recognizes_homebrew() {
+    let root = std::env::temp_dir().join(format!("mdtohtml-install-info-brew-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    // brew の bin には、Cellar/mdtohtml/<版>/bin/mdtohtml へのシンボリックリンクが置かれる
+    fake(&root.join("brew/Cellar/mdtohtml/0.8.2/bin"), "echo 'mdtohtml 0.8.2'");
+    fs::create_dir_all(root.join("brew/bin")).unwrap();
+    std::os::unix::fs::symlink("../Cellar/mdtohtml/0.8.2/bin/mdtohtml", root.join("brew/bin/mdtohtml")).unwrap();
+
+    let out = run(&root, &["brew/bin"], "--install-info");
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert!(out.status.success(), "{text}");
+    for expected in ["Version: 0.8.2", "Installed with: Homebrew", "Update: brew upgrade mdtohtml", "Remove: brew uninstall mdtohtml"] {
+        assert!(text.contains(expected), "{expected}\n{text}");
+    }
+
+    let _ = fs::remove_dir_all(&root);
+}

@@ -2,6 +2,8 @@
 # GitHub Releases に添付し、インストールスクリプト（install.sh / install.ps1）で入れられるか確認する。
 # Actions タブから手動実行した場合はビルドのみ（成果物は Artifacts に残る）。
 #
+# 公開したあと、Homebrew の tap（Kz1wg/homebrew-tap）の formula も新しい版にする。
+#
 # 添付するファイル:
 #   mdtohtml-<target>.zip     全 OS（手動でダウンロードする人向け）
 #   mdtohtml-<target>.tar.gz  macOS / Linux（install.sh が使う）
@@ -197,3 +199,73 @@ jobs:
         # 古い Linux でも動くか。AlmaLinux 8 は RHEL 8 と同じ glibc 2.28
         if: runner.os == 'Linux'
         run: docker run --rm -v "$HOME/.local/bin:/b:ro" almalinux:8 /b/mdtohtml --version
+
+  # Homebrew の tap（github.com/Kz1wg/homebrew-tap）の formula を、公開したリリースに合わせる。
+  # 利用者は brew install kz1wg/tap/mdtohtml で入れる。
+  # tap に push するトークンを、このリポジトリの Secrets の HOMEBREW_TAP_TOKEN に入れておく
+  # （fine-grained token。対象のリポジトリは homebrew-tap だけ、権限は Contents の Read and write）
+  homebrew:
+    name: Update Homebrew tap
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check token
+        env:
+          TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::error::Secrets に HOMEBREW_TAP_TOKEN がありません。登録してから、このジョブだけ再実行してください"
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7
+
+      - name: Download checksums
+        # 公開したファイルの SHA256 を、リリースに添付したものから読む
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS.txt
+
+      - uses: actions/checkout@v7
+        with:
+          repository: Kz1wg/homebrew-tap
+          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          path: tap
+
+      - name: Update formula
+        run: |
+          mkdir -p tap/Formula
+          sh scripts/homebrew-formula.sh "$GITHUB_REF_NAME" SHA256SUMS.txt > tap/Formula/mdtohtml.rb
+          cd tap
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/mdtohtml.rb
+          # 同じ版で再実行したときは変更がないので、コミットしない
+          if git diff --cached --quiet; then
+            echo "formula は最新です"
+          else
+            git commit -m "mdtohtml ${GITHUB_REF_NAME#v}"
+            git push
+          fi
+
+  # 利用者と同じ手順（brew install）で入れて動くか確認する
+  verify-homebrew:
+    name: Verify Homebrew (${{ matrix.os }})
+    needs: homebrew
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Install and run
+        run: |
+          # Linux の runner では brew が PATH に入っていない
+          if [ "$RUNNER_OS" = Linux ]; then eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"; fi
+          brew install kz1wg/tap/mdtohtml
+          # formula の test（版の表示と、目次付きの変換）
+          brew test mdtohtml
+          mdtohtml --version
+          mdtohtml --version | grep -qxF "mdtohtml ${GITHUB_REF_NAME#v}"
+          MDTOHTML_LANG=en mdtohtml --install-info | tee info.txt
+          grep -q 'Installed with: Homebrew' info.txt

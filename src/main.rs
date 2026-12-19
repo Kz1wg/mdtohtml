@@ -87,8 +87,8 @@ const AFTER_LONG_HELP_JA: &str = "\
   通常の変換では、警告（リンク先が見つからない、画像を埋め込めないなど）は標準エラー出力に表示するが、そのファイルは変換するので終了コードは 0 のまま
 
 更新:
-  入れ方によって更新のしかたが違う。インストールスクリプトで入れたときはインストールと同じコマンドをもう一度、cargo で入れたときは cargo\u{A0}install\u{A0}mdtohtml-cli を実行する。どれで入れたか分からないときは、mdtohtml\u{A0}--install-info で確かめる（PATH 上の mdtohtml をすべて、更新・削除のコマンドと一緒に表示する）。
-  インストールスクリプトと cargo の両方で入れると 2 か所に入り、PATH で先にあるほうが使われる。片方だけ更新すると古い版が動き続けるので、使わないほうは削除する。
+  入れ方によって更新のしかたが違う。インストールスクリプトで入れたときはインストールと同じコマンドをもう一度、Homebrew で入れたときは brew\u{A0}upgrade\u{A0}mdtohtml、cargo で入れたときは cargo\u{A0}install\u{A0}mdtohtml-cli を実行する。どれで入れたか分からないときは、mdtohtml\u{A0}--install-info で確かめる（PATH 上の mdtohtml をすべて、更新・削除のコマンドと一緒に表示する）。
+  インストールスクリプトと cargo のように 2 つの方法で入れると 2 か所に入り、PATH で先にあるほうが使われる。片方だけ更新すると古い版が動き続けるので、使わないほうは削除する。
 
 表示言語:
   MDTOHTML_LANG（ja / en）、LC_ALL・LC_MESSAGES・LANG、OS の言語設定の順に見て、日本語か英語で表示する。目次の見出し（目次 / Contents）も同じ言語になる。
@@ -135,8 +135,8 @@ Exit codes:
   During conversion, warnings (a link target not found, an image that could not be embedded, and so on) go to standard error, but the file is still converted and the exit code stays 0
 
 Updating:
-  How to update depends on how mdtohtml was installed: run the same one-line install command again if you used the install script, or cargo\u{A0}install\u{A0}mdtohtml-cli if you used cargo. If you do not remember, run mdtohtml\u{A0}--install-info (it lists every mdtohtml on your PATH with the commands to update or remove it).
-  Installing with both the install script and cargo puts mdtohtml in two places, and the one earlier on your PATH is used. Updating only one leaves the old version running, so remove the one you do not use.
+  How to update depends on how mdtohtml was installed: run the same one-line install command again if you used the install script, brew\u{A0}upgrade\u{A0}mdtohtml if you used Homebrew, or cargo\u{A0}install\u{A0}mdtohtml-cli if you used cargo. If you do not remember, run mdtohtml\u{A0}--install-info (it lists every mdtohtml on your PATH with the commands to update or remove it).
+  Installing in two ways, such as with the install script and cargo, puts mdtohtml in two places, and the one earlier on your PATH is used. Updating only one leaves the old version running, so remove the one you do not use.
 
 Language:
   Messages are shown in Japanese or English, based on MDTOHTML_LANG (ja / en), LC_ALL / LC_MESSAGES / LANG, or the OS language, in that order. The table of contents title (目次 / Contents) follows the same language.

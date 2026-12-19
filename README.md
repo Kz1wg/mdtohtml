@@ -63,6 +63,15 @@ irm https://raw.githubusercontent.com/Kz1wg/mdtohtml/master/install.ps1 | iex
 To uninstall, delete `mdtohtml` (`mdtohtml.exe` on Windows) from that folder.
 On Windows, you can also remove the folder from your user PATH in the environment variable settings.
 
+### Homebrew (macOS / Linux)
+
+```bash
+brew install kz1wg/tap/mdtohtml
+```
+
+- Installs the same prebuilt binary as the one-line install. Rust is not needed
+- Update with `brew upgrade mdtohtml`
+
 ### Install a prebuilt binary manually
 
 Download the zip for your OS from [Releases](https://github.com/Kz1wg/mdtohtml/releases) and extract it.
@@ -107,10 +116,11 @@ How you update depends on how you installed mdtohtml. If you do not remember, ru
 |---|---|---|
 | Install script (macOS / Linux) | Run the same `curl … \| sh` command again | `rm ~/.local/bin/mdtohtml` |
 | Install script (Windows) | Run the same `irm … \| iex` command again | Delete `%LOCALAPPDATA%\Programs\mdtohtml` and remove it from your user PATH |
+| Homebrew | `brew upgrade mdtohtml` | `brew uninstall mdtohtml` |
 | `cargo install mdtohtml-cli` | `cargo install mdtohtml-cli` (replaces it when a newer version exists) | `cargo uninstall mdtohtml-cli` |
 | `cargo install --path .` | `cargo install --path .` in the source folder | `cargo uninstall mdtohtml-cli` |
 
-- Use only one of these. Installing with both the install script and cargo puts `mdtohtml` in two places (`~/.local/bin` and `~/.cargo/bin`), and the one earlier on your PATH is used. If you update only one, the old version keeps running
+- Use only one of these. Installing in two ways, such as with the install script and cargo, puts `mdtohtml` in two places (such as `~/.local/bin` and `~/.cargo/bin`), and the one earlier on your PATH is used. If you update only one, the old version keeps running
 - `mdtohtml -V` tells you when there is more than one `mdtohtml` on your PATH, and the install scripts tell you about other copies after installing
 - `cargo install mdtohtml` (without `-cli`) installs a different tool with the same command name. `mdtohtml --install-info` tells you if that happened
 

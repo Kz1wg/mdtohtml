@@ -63,6 +63,15 @@ irm https://raw.githubusercontent.com/Kz1wg/mdtohtml/master/install.ps1 | iex
 アンインストールするときは、置き場所の `mdtohtml`（Windows では `mdtohtml.exe`）を削除します。
 Windows では、必要なら環境変数の設定画面で、ユーザーの PATH からそのフォルダを外します。
 
+### Homebrew（macOS / Linux）
+
+```bash
+brew install kz1wg/tap/mdtohtml
+```
+
+- コマンド 1 行のインストールと同じ、ビルド済みの実行ファイルを入れます。Rust は要りません
+- 更新は `brew upgrade mdtohtml` です
+
 ### ビルド済みの実行ファイルを手動で入れる
 
 [Releases](https://github.com/Kz1wg/mdtohtml/releases) から、使っている OS 向けの zip をダウンロードして展開します。
@@ -107,10 +116,11 @@ cargo install --path .
 |---|---|---|
 | インストールスクリプト（macOS / Linux） | 同じ `curl … \| sh` をもう一度実行する | `rm ~/.local/bin/mdtohtml` |
 | インストールスクリプト（Windows） | 同じ `irm … \| iex` をもう一度実行する | `%LOCALAPPDATA%\Programs\mdtohtml` を消し、ユーザーの PATH からも外す |
+| Homebrew | `brew upgrade mdtohtml` | `brew uninstall mdtohtml` |
 | `cargo install mdtohtml-cli` | `cargo install mdtohtml-cli`（新しい版があれば入れ替わる） | `cargo uninstall mdtohtml-cli` |
 | `cargo install --path .` | ソースのフォルダで `cargo install --path .` | `cargo uninstall mdtohtml-cli` |
 
-- 入れ方はどれか 1 つにします。インストールスクリプトと cargo の両方で入れると、`mdtohtml` が 2 か所（`~/.local/bin` と `~/.cargo/bin`）に入り、PATH で先にあるほうが使われます。片方だけ更新すると、古い版が動き続けます
+- 入れ方はどれか 1 つにします。インストールスクリプトと cargo のように 2 つの方法で入れると、`mdtohtml` が 2 か所（`~/.local/bin` と `~/.cargo/bin` など）に入り、PATH で先にあるほうが使われます。片方だけ更新すると、古い版が動き続けます
 - PATH 上に `mdtohtml` が 2 つ以上あると、`mdtohtml -V` が知らせます。インストールスクリプトも、入れたあとでほかの場所の `mdtohtml` を知らせます
 - `cargo install mdtohtml`（`-cli` なし）と打つと、同じコマンド名の別のツールが入ります。`mdtohtml --install-info` で気づけます
 

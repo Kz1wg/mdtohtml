@@ -5,7 +5,7 @@
 //! 動き続けるうえ、たまにしか更新しないので、どちらで入れたかは忘れやすい。
 //! そこで、PATH 上の mdtohtml を使われる順にすべて並べ、入れ方と更新・削除のコマンドを示す。
 //!
-//! 入れ方は場所から決める（cargo の bin、インストールスクリプトの既定の置き場所）。
+//! 入れ方は場所から決める（Homebrew の Cellar、cargo の bin、インストールスクリプトの既定の置き場所）。
 //! cargo で入れたものは、cargo の記録（.crates.toml）でどのパッケージかを確かめる。
 //! crates.io の `mdtohtml` は別の人のパッケージで、`cargo install mdtohtml` と打つと
 //! 同じ名前の別のツールが入るため。
@@ -22,6 +22,9 @@ use std::time::{Duration, Instant};
 const PACKAGE: &str = "mdtohtml-cli";
 const INSTALL_SH: &str = "curl -fsSL https://raw.githubusercontent.com/Kz1wg/mdtohtml/master/install.sh | sh";
 const INSTALL_PS1: &str = "irm https://raw.githubusercontent.com/Kz1wg/mdtohtml/master/install.ps1 | iex";
+/// Homebrew の formula の名前と、入れるコマンド（tap は github.com/Kz1wg/homebrew-tap）
+const FORMULA: &str = "mdtohtml";
+const BREW_INSTALL: &str = "brew install kz1wg/tap/mdtohtml";
 /// ほかの mdtohtml に -V を聞くときに待つ時間（正体の分からないプログラムで止まらないように）
 const VERSION_TIMEOUT: Duration = Duration::from_secs(3);
 
@@ -77,6 +80,8 @@ enum Method {
     Cargo { package: Option<String>, path: Option<String> },
     /// インストールスクリプト（install.sh / install.ps1）の既定の置き場所
     Script,
+    /// Homebrew（brew install kz1wg/tap/mdtohtml）
+    Homebrew,
     Unknown,
 }
 
@@ -105,8 +110,18 @@ fn same_dir(a: &Path, b: &Path) -> bool {
     }
 }
 
+/// Homebrew で入れたものか。brew の bin（/opt/homebrew/bin など）にあるのは、
+/// Cellar/mdtohtml/<版>/bin/mdtohtml へのシンボリックリンク。real はリンクをたどった実体のパス
+fn in_homebrew_cellar(real: &Path) -> bool {
+    let tail: Vec<_> = real.components().rev().take(5).map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
+    tail.len() == 5 && tail[0] == exe_name() && tail[1] == "bin" && tail[3] == FORMULA && tail[4] == "Cellar"
+}
+
 fn method_of(file: &Path) -> Method {
     let Some(dir) = file.parent() else { return Method::Unknown };
+    if fs::canonicalize(file).is_ok_and(|real| in_homebrew_cellar(&real)) {
+        return Method::Homebrew;
+    }
     if let Some(cargo) = cargo_home()
         && same_dir(dir, &cargo.join("bin"))
     {
@@ -253,11 +268,16 @@ fn describe(file: &Path, out: &mut Vec<String>) -> bool {
                 remove_file
             },
         ),
+        Method::Homebrew => (
+            "Homebrew".to_string(),
+            format!("brew upgrade {FORMULA}"),
+            format!("brew uninstall {FORMULA}"),
+        ),
         Method::Unknown => (
-            tr!("不明（cargo の bin でも、インストールスクリプトの既定の場所でもない）",
-                "unknown (neither cargo's bin nor the install script's default folder)").to_string(),
-            tr!(format!("入れたときの方法で入れ直す。分からなければ削除して、インストールスクリプトか cargo install {PACKAGE} で入れ直す"),
-                format!("reinstall the way you installed it. If unsure, delete it and reinstall with the install script or cargo install {PACKAGE}")),
+            tr!("不明（Homebrew でも、cargo の bin でも、インストールスクリプトの既定の場所でもない）",
+                "unknown (not Homebrew, cargo's bin, or the install script's default folder)").to_string(),
+            tr!(format!("入れたときの方法で入れ直す。分からなければ削除して、インストールスクリプト・{BREW_INSTALL}・cargo install {PACKAGE} のどれかで入れ直す"),
+                format!("reinstall the way you installed it. If unsure, delete it and reinstall with the install script, {BREW_INSTALL}, or cargo install {PACKAGE}")),
             remove_file,
         ),
     };
@@ -314,8 +334,8 @@ pub fn report() -> bool {
     if !all_ours {
         lines.push(String::new());
         lines.push(tr!(
-            format!("このツールではない mdtohtml があります。このツールは cargo install {PACKAGE} かインストールスクリプトで入れます。"),
-            format!("Some mdtohtml above is not this tool. This tool is installed with cargo install {PACKAGE} or the install script.")
+            format!("このツールではない mdtohtml があります。このツールはインストールスクリプト・{BREW_INSTALL}・cargo install {PACKAGE} のどれかで入れます。"),
+            format!("Some mdtohtml above is not this tool. This tool is installed with the install script, {BREW_INSTALL}, or cargo install {PACKAGE}.")
         ));
     }
     println!("{}", lines.join("\n"));
@@ -347,6 +367,16 @@ mod tests {
         assert_eq!(parse_version("other 1.0"), Version::Other);
         assert_eq!(parse_version("mdtohtml version 3 (by someone)"), Version::Other);
         assert_eq!(parse_version(""), Version::Other);
+    }
+
+    #[test]
+    fn homebrew_cellar() {
+        let bin = exe_name();
+        assert!(in_homebrew_cellar(&Path::new("/opt/homebrew/Cellar/mdtohtml/0.8.2/bin").join(bin)));
+        assert!(in_homebrew_cellar(&Path::new("/home/linuxbrew/.linuxbrew/Cellar/mdtohtml/0.8.2_1/bin").join(bin)));
+        assert!(!in_homebrew_cellar(&Path::new("/opt/homebrew/Cellar/other/1.0/bin").join(bin)));
+        assert!(!in_homebrew_cellar(&Path::new("/opt/homebrew/bin").join(bin)));
+        assert!(!in_homebrew_cellar(&Path::new("/Users/you/.cargo/bin").join(bin)));
     }
 
     #[test]
