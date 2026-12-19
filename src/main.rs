@@ -10,6 +10,7 @@ mod mermaid;
 mod mycss;
 mod theme;
 mod toc;
+mod topic_help;
 mod wrap;
 
 use clap::{CommandFactory, FromArgMatches, Parser};
@@ -35,12 +36,12 @@ const ABOUT_EN: &str = "Convert Markdown into standalone HTML that is easy for p
 const LONG_ABOUT_JA: &str = "\
 開発プロジェクトの Markdown（仕様書・設計メモ・決定事項・README など）を、人が読みやすく、内容を的確に把握できる単体の HTML に変換する。
 AI と開発するときは、AI が書いたり直したりした Markdown を、このコマンドで HTML にして人に読んでもらう。Markdown を直したら、HTML も作り直す。
-Markdown には数式（$...$）や Mermaid の図（```mermaid）も書け、HTML ではそのまま数式・図として表示される。
+Markdown には数式（$...$）や Mermaid の図（```mermaid）も書け、HTML ではそのまま数式・図として表示される（書き方は --help-math・--help-mermaid）。
 CSS は HTML に埋め込むので、生成したファイルはブラウザで開くだけで表示できる。";
 const LONG_ABOUT_EN: &str = "\
 Converts the Markdown in a development project (specs, design notes, decisions, READMEs, ...) into standalone HTML that people can read easily and understand accurately.
 When working with an AI, convert the Markdown the AI writes or edits with this command, and have people read the HTML. Whenever the Markdown changes, regenerate the HTML.
-The Markdown can also contain math ($...$) and Mermaid diagrams (```mermaid), which the HTML renders as math and diagrams.
+The Markdown can also contain math ($...$) and Mermaid diagrams (```mermaid), which the HTML renders as math and diagrams (see --help-math and --help-mermaid for how to write them).
 The CSS is embedded, so each generated file opens directly in a browser.";
 
 const AFTER_HELP_JA: &str = "使用例・対応する記法（数式・Mermaid の図など）・出力先・注意点は --help で表示する";
@@ -68,7 +69,7 @@ const AFTER_LONG_HELP_JA: &str = "\
 
 対応する記法:
   - GFM の表・取り消し線・タスクリスト、コードのシンタックスハイライト
-  - 数式（$...$ / $$...$$）、図（```mermaid のコードブロック）、注記（>\u{A0}[!NOTE] など）
+  - 数式（$...$ / $$...$$）、図（```mermaid のコードブロック）、注記（>\u{A0}[!NOTE] など）。数式と図の書き方は --help-math・--help-mermaid で表示する
   - 脚注（本文[^1] と [^1]:\u{A0}補足。文書の最後にまとめる）
   - 文書の先頭の --- で囲んだメタデータ（title: など。小さな表にし、title はページの題名にする）
   - 見出しの id の自動付与（GitHub と同じ規則。##\u{A0}見出し\u{A0}{#id} で手動指定）
@@ -111,7 +112,7 @@ Output:
 
 Supported syntax:
   - GFM tables, strikethrough, and task lists; syntax highlighting in code blocks
-  - Math ($...$ / $$...$$); diagrams (```mermaid code blocks); alerts (>\u{A0}[!NOTE] and others)
+  - Math ($...$ / $$...$$); diagrams (```mermaid code blocks); alerts (>\u{A0}[!NOTE] and others). Run --help-math and --help-mermaid for how to write math and diagrams
   - Footnotes (text[^1] and [^1]:\u{A0}Note, collected at the end of the document)
   - Front matter between --- lines at the top (shown as a small table; title: becomes the page title)
   - Automatic heading ids (same rules as GitHub; set one yourself with ##\u{A0}Heading\u{A0}{#id})
@@ -137,7 +138,8 @@ Caveat:
 #[derive(Parser)]
 #[command(name = "mdtohtml", version, disable_help_flag = true, disable_version_flag = true)]
 struct Cli {
-    #[arg(required = true, value_name = "FILE")]
+    // 書き方の説明（--help-mermaid など）だけを見るときは、ファイルを指定しなくてよい
+    #[arg(required_unless_present_any = ["help_mermaid", "help_math", "help_css"], value_name = "FILE")]
     filename: Vec<PathBuf>,
 
     // ── 出力の内容 ──
@@ -180,6 +182,15 @@ struct Cli {
 
     #[arg(long = "help", action = clap::ArgAction::HelpLong)]
     help_long: Option<bool>,
+
+    #[arg(long)]
+    help_mermaid: bool,
+
+    #[arg(long)]
+    help_math: bool,
+
+    #[arg(long)]
+    help_css: bool,
 
     #[arg(short = 'V', long, action = clap::ArgAction::Version)]
     version: Option<bool>,
@@ -239,8 +250,8 @@ fn arg_helps() -> Vec<(&'static str, &'static str, &'static str, Option<&'static
         ("css", look,
             tr!("追加の CSS ファイルを読み込む（複数指定可）", "Load an extra CSS file (can be repeated)"),
             Some(tr!(
-                "既定の CSS の後に読み込むので、:root { --color-heading: #00395c; } のように色の変数だけを書いて上書きできる。--color-… はライトの色で、ダークモードの色は --dark-color-heading のように dark- を付けた変数で変える。後に指定したファイルが優先される。",
-                "It is loaded after the built-in CSS, so you can override just the color variables, for example :root { --color-heading: #00395c; }. --color-... are the light colors; change the dark mode colors with the same names prefixed with dark-, such as --dark-color-heading. Later files take precedence."))),
+                "既定の CSS の後に読み込むので、:root { --color-heading: #00395c; } のように色の変数だけを書いて上書きできる。--color-… はライトの色で、ダークモードの色は --dark-color-heading のように dark- を付けた変数で変える。後に指定したファイルが優先される。変えられる色の変数とクラスの一覧は --help-css で表示する。",
+                "It is loaded after the built-in CSS, so you can override just the color variables, for example :root { --color-heading: #00395c; }. --color-... are the light colors; change the dark mode colors with the same names prefixed with dark-, such as --dark-color-heading. Later files take precedence. Run --help-css for the list of color variables and classes."))),
         ("theme", look,
             tr!("開いたときの表示の色（auto / light / dark。既定: auto）", "Colors when the page is opened (auto / light / dark; default: auto)"),
             Some(tr!(
@@ -249,6 +260,15 @@ fn arg_helps() -> Vec<(&'static str, &'static str, &'static str, Option<&'static
         ("help_short", other, tr!("ヘルプの要約を表示する", "Show a short summary of the help"), None),
         ("help_long", other,
             tr!("使用例・対応する記法・出力先・注意点を含む詳しいヘルプを表示する", "Show the full help, including examples, supported syntax, output location, and caveats"),
+            None),
+        ("help_mermaid", other,
+            tr!("Mermaid の図の書き方（図の種類・例・注意点）を表示する", "Show how to write Mermaid diagrams (types, examples, caveats)"),
+            None),
+        ("help_math", other,
+            tr!("数式の書き方（例・注意点）を表示する", "Show how to write math (examples, caveats)"),
+            None),
+        ("help_css", other,
+            tr!("--css で変えられる色の変数とクラスの一覧を、例と一緒に表示する", "Show the color variables and classes you can change with --css, with an example"),
             None),
         ("version", other, tr!("バージョンを表示する", "Show version"), None),
     ]
@@ -314,6 +334,20 @@ fn command() -> clap::Command {
         cmd = cmd.mut_arg(id, |a| a.help_heading(heading).help(short).long_help(long));
     }
     cmd
+}
+
+/// 書き方の説明（--help-mermaid など）を表示する。端末に出すときだけ、見出しに --help と同じ色を付ける
+fn print_topics(topics: impl Iterator<Item = topic_help::Topic>) {
+    use std::io::IsTerminal;
+    let color = std::io::stdout().is_terminal() && env::var_os("NO_COLOR").is_none_or(|v| v.is_empty());
+    let styles = command().get_styles().clone();
+    let texts: Vec<String> = topics
+        .map(|t| {
+            let text = wrap::wrap(topic_help::text(t), HELP_WIDTH);
+            if color { styled_sections(&text, &styles) } else { text }
+        })
+        .collect();
+    println!("{}", texts.join("\n\n"));
 }
 
 /// --help の後半の文章に書式を付ける。行頭から始まり「:」で終わる行は見出し、
@@ -407,6 +441,15 @@ fn parse_width(s: &str) -> Result<String, String> {
 
 fn main() -> MyResult<()> {
     let cli = Cli::from_arg_matches(&command().get_matches()).unwrap_or_else(|e| e.exit());
+    let topics = [
+        (cli.help_mermaid, topic_help::Topic::Mermaid),
+        (cli.help_math, topic_help::Topic::Math),
+        (cli.help_css, topic_help::Topic::Css),
+    ];
+    if topics.iter().any(|(on, _)| *on) {
+        print_topics(topics.iter().filter(|(on, _)| *on).map(|(_, t)| *t));
+        return Ok(());
+    }
     let opts = ConvertOptions {
         check: cli.check,
         embed_images: cli.embed_images,

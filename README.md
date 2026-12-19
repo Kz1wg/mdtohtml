@@ -122,6 +122,9 @@ Supported extensions are `.md`, `.markdown`, and `.mdown`.
 | `--theme <MODE>` | Colors when the page is opened: `auto` (default, follows the viewer's OS), `light`, or `dark`. The buttons on the page can still switch them, and printing is always light |
 | `-h` | Show a short summary of the help |
 | `--help` | Show the full help, including examples, supported syntax, output location, exit codes, and caveats |
+| `--help-mermaid` | Show how to write Mermaid diagrams: common diagram types, examples (including a Gantt chart for schedules), and caveats |
+| `--help-math` | Show how to write math, with examples and caveats (such as `$` signs for amounts) |
+| `--help-css` | Show the color variables and classes you can change with `--css`, with an example |
 | `-V`, `--version` | Show version |
 
 ### Language
@@ -224,7 +227,7 @@ flowchart LR
 ```
 
 Besides flowcharts, every diagram type Mermaid supports works, including sequence diagrams, state diagrams, ER diagrams, and Gantt charts.
-See the [Mermaid documentation](https://mermaid.js.org/intro/) for the syntax.
+See the [Mermaid documentation](https://mermaid.js.org/intro/) for the syntax. `mdtohtml --help-mermaid` and `mdtohtml --help-math` show a short guide with examples and caveats in the terminal.
 
 ## Display
 
@@ -330,6 +333,7 @@ mdtohtml --css company.css report.md
 ```
 
 - `--css` can be given more than once. Later files take precedence
+- Run `mdtohtml --help-css` for the list of color variables and the main classes
 - Besides variables, you can write ordinary CSS rules (for example `body { font-family: ...; }`)
 - `--color-...` are the light colors. To change the dark mode colors, use the same names prefixed with `dark-`. They apply both when the OS is in dark mode and when Dark is selected with the buttons:
 
