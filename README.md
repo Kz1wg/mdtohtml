@@ -294,7 +294,7 @@ Run `mdtohtml --check docs/index.md` to check the following without creating or 
 
 Use `mdtohtml --check -r docs/index.md` to check inside linked documents too. The usual scope and limit for `-r` apply. External URLs and image contents are skipped.
 
-Details go to standard error and counts go to standard output. Exit codes are `0` for a clean check, `1` for problems including read failures and hitting the recursion limit, and `2` for invalid arguments.
+Details go to standard error and counts go to standard output. Each problem shows where it is, such as `docs/spec.md:12` (warnings during conversion show it too). Exit codes are `0` for a clean check, `1` for problems including read failures and hitting the recursion limit, and `2` for invalid arguments.
 
 ## Notes
 

@@ -16,15 +16,21 @@
 use crate::linebreak::is_cjk;
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 use std::collections::BTreeSet;
+use std::ops::Range;
 
 /// 一時的に挟む文字（WORD JOINER。幅がなく、約物でも空白でもない）
 const MARK: char = '\u{2060}';
 
 /// Markdown を解釈する。日本語・中国語の約物に接する `*` が太字・斜体になるようにする
 pub fn parse(md: &str, options: Options) -> Vec<Event<'_>> {
+    parse_with_offsets(md, options).into_iter().map(|(ev, _)| ev).collect()
+}
+
+/// parse と同じく解釈し、各イベントの元の文字列での位置（バイト）も返す（警告の行番号に使う）
+pub fn parse_with_offsets(md: &str, options: Options) -> Vec<(Event<'_>, Range<usize>)> {
     let inserts = mark_positions(md, options);
     if inserts.is_empty() {
-        return Parser::new_ext(md, options).collect();
+        return Parser::new_ext(md, options).into_offset_iter().collect();
     }
 
     // 挟んだ文字の、書き換えたあとの文字列での位置
@@ -52,13 +58,15 @@ pub fn parse(md: &str, options: Options) -> Vec<Event<'_>> {
                 }
                 ev => ev,
             };
-            Some(ev.into_static())
+            // 挟んだ文字の分だけ、元の文字列での位置に戻す
+            let original = |pos: usize| pos - marks.partition_point(|&m| m < pos) * MARK.len_utf8();
+            Some((ev.into_static(), original(range.start)..original(range.end)))
         })
         .collect()
 }
 
 /// 範囲の中に挟んだ文字があるか（marks は昇順）
-fn contains_mark(marks: &[usize], range: &std::ops::Range<usize>) -> bool {
+fn contains_mark(marks: &[usize], range: &Range<usize>) -> bool {
     let i = marks.partition_point(|&m| m < range.start);
     marks.get(i).is_some_and(|&m| m < range.end)
 }
@@ -142,6 +150,18 @@ fn is_word(c: char) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn offsets_point_into_the_original_text() {
+        // 挟んだ文字（U+2060）があっても、位置は元の文字列のもの
+        let md = "**「重要」**です。\n\n[リンク](a.md)\n";
+        let events = parse_with_offsets(md, Options::empty());
+        let (_, range) = events
+            .iter()
+            .find(|(ev, _)| matches!(ev, Event::Start(Tag::Link { .. })))
+            .expect("リンク");
+        assert_eq!(&md[range.clone()], "[リンク](a.md)");
+    }
 
     fn render(md: &str) -> String {
         let mut options = Options::empty();

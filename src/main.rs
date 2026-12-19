@@ -214,8 +214,8 @@ fn arg_helps() -> Vec<(&'static str, &'static str, &'static str, Option<&'static
         ("check", links,
             tr!("HTML を作らずに文書を検査する", "Check documents without writing HTML"),
             Some(tr!(
-                "Markdown のリンク先と見出し、ローカル画像、見出しの ID と出力先の重複、Markdown より古い HTML（直したあと作り直していない）を調べる。-l や -e は不要。-r でリンク先の文書内も検査する。外部 URL は調べない。問題があれば終了コードは 1。",
-                "Check Markdown links and anchors, local images, duplicate heading IDs, output conflicts, and HTML older than its Markdown (not regenerated after an edit). No need for -l or -e. Add -r to check inside linked documents too. External URLs are skipped. Exit code 1 indicates a problem."))),
+                "Markdown のリンク先と見出し、ローカル画像、見出しの ID と出力先の重複、Markdown より古い HTML（直したあと作り直していない）を調べる。-l や -e は不要。-r でリンク先の文書内も検査する。外部 URL は調べない。問題のある場所は spec.md:12 のように行番号付きで示す。問題があれば終了コードは 1。",
+                "Check Markdown links and anchors, local images, duplicate heading IDs, output conflicts, and HTML older than its Markdown (not regenerated after an edit). No need for -l or -e. Add -r to check inside linked documents too. External URLs are skipped. Each problem shows its location, such as spec.md:12. Exit code 1 indicates a problem."))),
         ("md_links", links,
             tr!("Markdown へのリンクを .html へのリンクに書き換える", "Rewrite links to Markdown files so they point to the .html files"),
             Some(tr!(
@@ -780,10 +780,65 @@ fn parse_markdown(md: &str) -> Vec<Event<'_>> {
     cjk_emphasis::parse(md, parser_options())
 }
 
+/// 警告に出す行番号。リンク・画像は URL ごとに、見出しは文書の順に覚えておく
+#[derive(Default)]
+struct SourceLines {
+    links: HashMap<String, VecDeque<usize>>,
+    images: HashMap<String, VecDeque<usize>>,
+    headings: Vec<usize>,
+}
+
+impl SourceLines {
+    /// その URL のリンクの行番号（同じ URL のリンクは、出てきた順に取り出す）。
+    /// 変換では脚注が文書の最後に移るので、同じ URL のリンクが本文と脚注の両方にあると、
+    /// 行番号が入れ替わることがある
+    fn link(&mut self, url: &str) -> Option<usize> {
+        self.links.get_mut(url)?.pop_front()
+    }
+
+    fn image(&mut self, url: &str) -> Option<usize> {
+        self.images.get_mut(url)?.pop_front()
+    }
+}
+
+/// Markdown の本文 body（ファイル全体 md の末尾の部分）を解釈し、行番号も集める。
+/// 行番号は、先頭のメタデータを含むファイル全体で数える
+fn parse_with_lines<'a>(md: &str, body: &'a str) -> (Vec<Event<'a>>, SourceLines) {
+    let offset = md.len() - body.len();
+    let newlines: Vec<usize> = md.match_indices('\n').map(|(i, _)| i).collect();
+    let line = |pos: usize| newlines.partition_point(|&n| n < offset + pos) + 1;
+    let mut lines = SourceLines::default();
+    let events = cjk_emphasis::parse_with_offsets(body, parser_options())
+        .into_iter()
+        .map(|(ev, range)| {
+            match &ev {
+                Event::Start(Tag::Link { dest_url, .. }) => {
+                    lines.links.entry(dest_url.to_string()).or_default().push_back(line(range.start));
+                }
+                Event::Start(Tag::Image { dest_url, .. }) => {
+                    lines.images.entry(dest_url.to_string()).or_default().push_back(line(range.start));
+                }
+                Event::Start(Tag::Heading { .. }) => lines.headings.push(line(range.start)),
+                _ => {}
+            }
+            ev
+        })
+        .collect();
+    (events, lines)
+}
+
+/// メッセージに出す場所（"docs/spec.md:12"。行が分からなければパスだけ）
+fn location(src: &Path, line: Option<usize>) -> String {
+    match line {
+        Some(line) => format!("{}:{line}", src.display()),
+        None => src.display().to_string(),
+    }
+}
+
 /// Markdown を HTML に変換する。src は変換する Markdown のパス（警告の表示に使う）
 fn render_markdown(md: &str, src: &Path, base_dir: &Path, opts: &ConvertOptions) -> Rendered {
-    let (meta, md) = frontmatter::split(md);
-    let raw_events = parse_markdown(md);
+    let (meta, body) = frontmatter::split(md);
+    let (raw_events, mut lines) = parse_with_lines(md, body);
     let has_math = raw_events
         .iter()
         .any(|e| matches!(e, Event::InlineMath(_) | Event::DisplayMath(_)));
@@ -804,11 +859,11 @@ fn render_markdown(md: &str, src: &Path, base_dir: &Path, opts: &ConvertOptions)
     });
     let has_toc = opts.toc && toc::insert_toc(&mut events, tr!("目次", "Contents"));
     if opts.embed_images {
-        embed_images(&mut events, base_dir);
+        embed_images(&mut events, base_dir, src, &mut lines);
     }
     let links = if opts.md_links {
         let own_ids = anchor_ids(&events);
-        rewrite_md_links(&mut events, src, base_dir, opts, &own_ids).links
+        rewrite_md_links(&mut events, src, base_dir, opts, &own_ids, &mut lines).links
     } else {
         Vec::new()
     };
@@ -1268,20 +1323,22 @@ fn rewrite_md_links(
     base_dir: &Path,
     opts: &ConvertOptions,
     own_ids: &HashSet<String>,
+    lines: &mut SourceLines,
 ) -> Report {
     let mut report = Report::default();
     // リンク先の文書ごとの見出しの id（同じ文書を何度も読まないよう覚えておく。読めなければ None）
     let mut target_ids: HashMap<PathBuf, Option<HashSet<String>>> = HashMap::new();
     for ev in events.iter_mut() {
         let Event::Start(Tag::Link { dest_url, .. }) = ev else { continue };
+        let at = location(src, lines.link(dest_url));
 
         // ページ内リンク（#見出し）は、この文書に見出しがあるか確かめる
         if let Some(fragment) = dest_url.strip_prefix('#') {
             if let Some(fragment) = missing_anchor(fragment, own_ids) {
                 report.issues += 1;
                 eprintln!("{}", tr!(
-                    format!("警告: リンク先の見出しが見つかりません: #{fragment}（{}）", src.display()),
-                    format!("Warning: linked heading not found: #{fragment} (in {})", src.display())
+                    format!("警告: リンク先の見出しが見つかりません: #{fragment}（{at}）"),
+                    format!("Warning: linked heading not found: #{fragment} (in {at})")
                 ));
             }
             continue;
@@ -1295,14 +1352,14 @@ fn rewrite_md_links(
             report.issues += 1;
             if opts.check {
                 eprintln!("{}", tr!(
-                    format!("リンク先の Markdown が見つかりません: {}（{} からのリンク）", shown.display(), src.display()),
-                    format!("Linked Markdown file not found: {} (linked from {})", shown.display(), src.display())
+                    format!("リンク先の Markdown が見つかりません: {}（{at} からのリンク）", shown.display()),
+                    format!("Linked Markdown file not found: {} (linked from {at})", shown.display())
                 ));
                 continue;
             }
             eprintln!("{}", tr!(
-                format!("警告: リンク先の Markdown が見つかりません（リンクは .md のまま）: {}", shown.display()),
-                format!("Warning: linked Markdown file not found (the link keeps .md): {}", shown.display())
+                format!("警告: リンク先の Markdown が見つかりません（リンクは .md のまま）: {}（{at} からのリンク）", shown.display()),
+                format!("Warning: linked Markdown file not found (the link keeps .md): {} (linked from {at})", shown.display())
             ));
             continue;
         }
@@ -1315,15 +1372,15 @@ fn rewrite_md_links(
             if opts.check && ids.is_none() {
                 report.issues += 1;
                 eprintln!("{}", tr!(
-                    format!("リンク先の見出しを確認できません: {}（{} からのリンク）", shown.display(), src.display()),
-                    format!("Cannot check linked heading: {} (linked from {})", shown.display(), src.display())
+                    format!("リンク先の見出しを確認できません: {}（{at} からのリンク）", shown.display()),
+                    format!("Cannot check linked heading: {} (linked from {at})", shown.display())
                 ));
             }
             if let Some(fragment) = ids.as_ref().and_then(|ids| missing_anchor(fragment, ids)) {
                 report.issues += 1;
                 eprintln!("{}", tr!(
-                    format!("警告: リンク先の見出しが見つかりません: {}#{fragment}（{} からのリンク）", shown.display(), src.display()),
-                    format!("Warning: linked heading not found: {}#{fragment} (linked from {})", shown.display(), src.display())
+                    format!("警告: リンク先の見出しが見つかりません: {}#{fragment}（{at} からのリンク）", shown.display()),
+                    format!("Warning: linked heading not found: {}#{fragment} (linked from {at})", shown.display())
                 ));
             }
         }
@@ -1423,12 +1480,13 @@ fn has_url_scheme(url: &str) -> bool {
 // ── 画像埋め込み ─────────────────────────────────────────────────────────────
 
 /// ローカル画像のパスを data URI に書き換える（読めない画像はそのまま残す）
-fn embed_images(events: &mut [Event], base_dir: &Path) {
+fn embed_images(events: &mut [Event], base_dir: &Path, src: &Path, lines: &mut SourceLines) {
     for ev in events.iter_mut() {
-        if let Event::Start(Tag::Image { dest_url, .. }) = ev
-            && let Some(data_uri) = image_to_data_uri(dest_url, base_dir)
-        {
-            *dest_url = CowStr::from(data_uri);
+        if let Event::Start(Tag::Image { dest_url, .. }) = ev {
+            let at = location(src, lines.image(dest_url));
+            if let Some(data_uri) = image_to_data_uri(dest_url, base_dir, &at) {
+                *dest_url = CowStr::from(data_uri);
+            }
         }
     }
 }
@@ -1443,7 +1501,8 @@ fn local_image<'a>(url: &'a str, base_dir: &Path) -> Option<(PathBuf, &'a str)> 
     Some((base_dir.join(percent_decode(file)), fragment))
 }
 
-fn image_to_data_uri(url: &str, base_dir: &Path) -> Option<String> {
+/// at はメッセージに出す、画像を書いた場所（"spec.md:12"）
+fn image_to_data_uri(url: &str, base_dir: &Path, at: &str) -> Option<String> {
     let (path, fragment) = local_image(url, base_dir)?;
     let mime = match path
         .extension()?
@@ -1465,8 +1524,8 @@ fn image_to_data_uri(url: &str, base_dir: &Path) -> Option<String> {
         Ok(bytes) => Some(format!("data:{mime};base64,{}{fragment}", base64_encode(&bytes))),
         Err(e) => {
             eprintln!("{}", tr!(
-                format!("画像を埋め込めませんでした [{}]: {}", path.display(), e),
-                format!("Could not embed image [{}]: {}", path.display(), e)
+                format!("画像を埋め込めませんでした [{}]: {e}（{at}）", path.display()),
+                format!("Could not embed image [{}]: {e} (in {at})", path.display())
             ));
             None
         }
@@ -1509,17 +1568,18 @@ fn escape_html(s: &str) -> String {
 fn check_md(md: &str, src: &Path, opts: &ConvertOptions) -> Report {
     let base = src.parent().unwrap_or_else(|| Path::new("."));
     let (_, body) = frontmatter::split(md);
-    let mut events = parse_markdown(body);
+    let (mut events, mut lines) = parse_with_lines(md, body);
     let mut ids = HashSet::new();
     let mut issues = 0;
     let headings = heading_ids(&events);
     let aliases: Vec<String> = headings.iter().filter_map(|h| h.alias.clone()).collect();
-    for HeadingId { id, .. } in headings {
+    for (i, HeadingId { id, .. }) in headings.into_iter().enumerate() {
         if !ids.insert(id.clone()) {
             issues += 1;
+            let at = location(src, lines.headings.get(i).copied());
             eprintln!("{}", tr!(
-                format!("見出しの ID が重複しています: #{id}（{}）", src.display()),
-                format!("Duplicate heading ID: #{id} (in {})", src.display())
+                format!("見出しの ID が重複しています: #{id}（{at}）"),
+                format!("Duplicate heading ID: #{id} (in {at})")
             ));
         }
     }
@@ -1528,13 +1588,15 @@ fn check_md(md: &str, src: &Path, opts: &ConvertOptions) -> Report {
         match event {
             Event::Html(html) | Event::InlineHtml(html) => ids.extend(html_ids(html)),
             Event::Start(Tag::Image { dest_url, .. }) => {
+                let line = lines.image(dest_url);
                 if let Some((path, _)) = local_image(dest_url, base)
                     && !path.is_file()
                 {
                     issues += 1;
+                    let at = location(src, line);
                     eprintln!("{}", tr!(
-                        format!("画像が見つかりません: {}（{}）", path.display(), src.display()),
-                        format!("Image not found: {} (in {})", path.display(), src.display())
+                        format!("画像が見つかりません: {}（{at}）", path.display()),
+                        format!("Image not found: {} (in {at})", path.display())
                     ));
                 }
             }
@@ -1548,7 +1610,7 @@ fn check_md(md: &str, src: &Path, opts: &ConvertOptions) -> Report {
             format!("HTML is out of date (the Markdown was changed after it was generated): {}", html.display())
         ));
     }
-    let mut report = rewrite_md_links(&mut events, src, base, opts, &ids);
+    let mut report = rewrite_md_links(&mut events, src, base, opts, &ids, &mut lines);
     report.issues += issues;
     report
 }

@@ -271,3 +271,29 @@ fn check_reports_html_older_than_markdown() {
     assert!(!error.contains("index.html"), "{error}");
     assert!(String::from_utf8(out.stdout).unwrap().contains("Problems: 1"));
 }
+
+#[test]
+fn problems_show_the_line_number() {
+    let f = Fixture::new("lines");
+    f.write(
+        "index.md",
+        "---\ntitle: T\n---\n# Index\n\n**「重要」**です。[a](missing.md)\n\n## Same {#x}\n\n## Again {#x}\n\nText\n[b](missing.md) ![i](nope.png)\n[c](#nowhere)\n",
+    );
+    let out = f.run(&["--check", "index.md"]);
+    let error = String::from_utf8(out.stderr).unwrap();
+    for expected in [
+        "missing.md (linked from index.md:6)",
+        "missing.md (linked from index.md:13)",
+        "Duplicate heading ID: #x (in index.md:10)",
+        "nope.png (in index.md:13)",
+        "#nowhere (in index.md:14)",
+    ] {
+        assert!(error.contains(expected), "{expected}\n{error}");
+    }
+
+    // 変換時の警告にも行番号が付く（.md へのリンクを調べるのは -l のとき）
+    let out = f.run(&["-l", "index.md"]);
+    assert!(out.status.success());
+    let error = String::from_utf8(out.stderr).unwrap();
+    assert!(error.contains("(linked from index.md:6)") && error.contains("(linked from index.md:13)"), "{error}");
+}
