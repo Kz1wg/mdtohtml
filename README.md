@@ -126,7 +126,15 @@ mdtohtml --toc spec.md              # add a table of contents
 mdtohtml -e --offline report.md     # a fully self-contained HTML file with no external requests
 ```
 
-The HTML file is written next to the source file, with the extension changed to `.html`.
+### Where the HTML goes
+
+The HTML file is written next to its Markdown file, with the extension changed to `.html`.
+There is no option to write it somewhere else. **Put the Markdown where you want to read the HTML.**
+
+- Organize the Markdown into the folders you want first (for example, `docs/`). The HTML files end up in the same layout
+- Put images inside the documents folder (for example, `docs/images/`) and refer to them with relative paths, such as `![Flow](images/flow.png)` (`../images/flow.png` from a subfolder). The images then show both on GitHub and in the HTML, and you can hand the whole folder to someone as is. To share a single HTML file, embed the images with `-e`
+- To keep the HTML out of your repository, add it to `.gitignore` (for example, `docs/**/*.html`)
+
 An existing HTML file with the same name is overwritten.
 If two inputs such as `spec.md` and `spec.markdown` would both write to `spec.html` in one run, the first result is kept and the later input is reported as an error (exit code `1`).
 Supported extensions are `.md`, `.markdown`, and `.mdown`.
@@ -191,6 +199,7 @@ The agent will then turn the documents it writes into HTML without being asked e
 ## Documentation
 
 - Write specs, design notes, and decisions as Markdown in docs/, and link to each document from docs/index.md
+- Put images in docs/images/ and refer to them with relative paths
 - After writing or updating documents, run `mdtohtml -r --toc docs/index.md` to turn them into HTML
 - Run `mdtohtml --help` to see how to use mdtohtml
 ```
@@ -282,8 +291,10 @@ docs/
 ├── index.md          entry point, links to every document
 ├── spec.md           specification, links to design.md#authentication and others
 ├── design.md         design notes
-└── decisions/
-    └── 2026-12-db.md a decision record
+├── decisions/
+│   └── 2026-12-db.md a decision record
+└── images/
+    └── flow.png      images used by the documents
 ```
 
 Run `mdtohtml -r --toc docs/index.md`, and every document reachable from `index.md` is converted, with the links between them rewritten to `.html`.

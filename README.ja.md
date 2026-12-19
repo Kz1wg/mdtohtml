@@ -126,7 +126,15 @@ mdtohtml --toc spec.md              # 目次を付ける
 mdtohtml -e --offline report.md     # 外部に通信しない、完全に 1 ファイルの HTML にする
 ```
 
+### HTML の出力先
+
 HTML は、元の Markdown と同じフォルダに、拡張子を `.html` に変えた名前で出力されます。
+出力先を別の場所に変えるオプションはありません。**HTML を読みたい場所に Markdown を置いてください。**
+
+- 先に Markdown を、意図したフォルダ（`docs/` など）に整理しておきます。HTML も同じ構成でできます
+- 画像は文書のフォルダの中（`docs/images/` など）に置き、`![流れ](images/flow.png)` のように相対パスで書きます（サブフォルダの文書からは `../images/flow.png`）。GitHub でも HTML でも画像が表示され、フォルダごと人に渡せます。HTML 1 ファイルだけを渡すときは、`-e` で画像を埋め込みます
+- HTML をリポジトリに入れたくないときは、`.gitignore` に足します（例：`docs/**/*.html`）
+
 同名の HTML がすでにある場合は上書きします。
 ただし、1 回の実行で `spec.md` と `spec.markdown` のように出力先が重なる場合は、最初の `spec.html` を残し、後の入力をエラーとして報告します（終了コード `1`）。
 変換できる拡張子は `.md` / `.markdown` / `.mdown` です。
@@ -191,6 +199,7 @@ AI が文書をまとめるたびに、頼まなくても人が読める HTML �
 ## ドキュメント
 
 - 仕様・設計・決定事項は docs/ に Markdown で書き、docs/index.md から各文書へリンクする
+- 画像は docs/images/ に置き、相対パスで書く
 - 文書を書いたり更新したりしたら、`mdtohtml -r --toc docs/index.md` を実行して HTML にする
 - mdtohtml の使い方は `mdtohtml --help` で確認する
 ```
@@ -282,8 +291,10 @@ docs/
 ├── index.md          入口。各文書へのリンクを並べる
 ├── spec.md           仕様。design.md#認証 などへのリンクを含む
 ├── design.md         設計
-└── decisions/
-    └── 2026-12-db.md 決定事項
+├── decisions/
+│   └── 2026-12-db.md 決定事項
+└── images/
+    └── flow.png      文書で使う画像
 ```
 
 `mdtohtml -r --toc docs/index.md` を実行すると、`index.md` からたどれる文書をすべて変換し、文書間のリンクも `.html` に書き換えます。

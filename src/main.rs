@@ -62,7 +62,8 @@ const AFTER_LONG_HELP_JA: &str = "\
       画像・数式・図を埋め込み、1 ファイルで完結する HTML にする
 
 出力:
-  - HTML は元の Markdown と同じフォルダに、拡張子を .html に変えた名前で保存する（同名のファイルがあれば上書きする）
+  - HTML は元の Markdown と同じフォルダに、拡張子を .html に変えた名前で保存する（同名のファイルがあれば上書きする）。出力先を変えるオプションはないので、HTML を読みたい場所に Markdown を置く
+  - 画像は文書のフォルダの中（docs/images/ など）に置き、相対パスで書く。HTML でもそのまま表示され、フォルダごと渡せる。HTML 1 ファイルだけを渡すときは -e で埋め込む
   - 1 回の実行で複数の入力が同じ HTML に出力される場合は、最初の結果を残し、後の入力をエラーにする
   - 生成したファイルは「生成しました: <パス>」の形で標準出力に表示する
   - 表示の色は、ページの右上（目次を左に出しているときは目次の上）のボタンで自動（OS の設定に合わせる）・ライト・ダークに切り替えられる。開いたときの色は --theme で決める（既定は自動）。選んだものは覚えず、開き直すと元に戻る。印刷は常にライト
@@ -109,7 +110,8 @@ Examples:
       Embed images, math, and diagrams into one self-contained file
 
 Output:
-  - Each HTML file is written next to its Markdown file, with the extension changed to .html (an existing file with the same name is overwritten)
+  - Each HTML file is written next to its Markdown file, with the extension changed to .html (an existing file with the same name is overwritten). There is no option to write it elsewhere, so put the Markdown where you want to read the HTML
+  - Put images inside the documents folder (such as docs/images/) and refer to them with relative paths. They then show in the HTML as well, and the whole folder can be handed over as is. To share a single HTML file, embed them with -e
   - If two inputs would write to the same HTML file in one run, the first result is kept and the second input is reported as an error
   - Each generated file is printed to standard output as \"Generated: <path>\"
   - The buttons at the top right of the page (above the table of contents when it is shown on the left) switch the colors between Auto (follow the OS), Light, and Dark. The colors when the page is opened are set with --theme (default: Auto). The choice is not remembered; reopening the page goes back to the initial colors. Printing is always light
