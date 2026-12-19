@@ -71,10 +71,18 @@
         Copy-Item (Join-Path $tmp "mdtohtml-$target\mdtohtml.exe") $exe -Force
         Unblock-File $exe
 
-        # Make sure the installed executable actually runs on this PC
-        & $exe --version
-        if ($LASTEXITCODE -ne 0) {
-            throw "Installed $exe, but it does not run on this PC (exit code $LASTEXITCODE). If you have Rust, install it with: cargo install mdtohtml-cli"
+        # Make sure the installed executable actually runs on this PC.
+        # Its error output is shown only when it fails (for example a missing DLL). When it runs,
+        # its note about other copies on PATH is left out; the check below explains that in more detail.
+        # With 'Stop', Windows PowerShell 5.1 would turn the redirected error output into an exception.
+        $ErrorActionPreference = 'Continue'
+        $out = @(& $exe --version 2>&1)
+        $code = $LASTEXITCODE
+        $ErrorActionPreference = 'Stop'
+        $out | Where-Object { $_ -isnot [Management.Automation.ErrorRecord] } | ForEach-Object { Write-Host $_ }
+        if ($code -ne 0) {
+            $out | Where-Object { $_ -is [Management.Automation.ErrorRecord] } | ForEach-Object { Write-Host $_.ToString() }
+            throw "Installed $exe, but it does not run on this PC (exit code $code). If you have Rust, install it with: cargo install mdtohtml-cli"
         }
 
         # -- add to the user PATH --
@@ -99,6 +107,35 @@
         if (($env:Path -split ';') -notcontains $installDir) { $env:Path = "$env:Path;$installDir" }
 
         Write-Host "Installed: $exe"
+
+        # -- other copies on PATH (for example from cargo install) --
+        # New terminals search the machine PATH first, then the user PATH.
+        $searchPath = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+        $first = $null
+        $others = @()
+        $seen = @()
+        $installed = (Resolve-Path -LiteralPath $exe).ProviderPath
+        foreach ($dir in ($searchPath -split ';' | Where-Object { $_ })) {
+            $candidate = Join-Path ([Environment]::ExpandEnvironmentVariables($dir)) 'mdtohtml.exe'
+            if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) { continue }
+            $full = (Resolve-Path -LiteralPath $candidate).ProviderPath
+            if ($seen -contains $full) { continue }
+            $seen += $full
+            if (-not $first) { $first = $full }
+            if ($full -ne $installed) { $others += $full }
+        }
+        if ($others.Count -gt 0) {
+            Write-Host ''
+            if ($first -in $others) {
+                Write-Host "Note: $first comes earlier on your PATH, so it is used instead of the one just installed."
+            } else {
+                Write-Host 'Note: there are other copies of mdtohtml on your PATH (the one just installed is used).'
+            }
+            $others | ForEach-Object { Write-Host "  $_" }
+            Write-Host 'Updating only one of them leaves the old version running. Remove the ones you do not use. To see how each was installed and how to remove it, run:'
+            Write-Host "  & `"$exe`" --install-info"
+        }
+
         Write-Host ''
         Write-Host 'Usage: mdtohtml --help'
     } finally {

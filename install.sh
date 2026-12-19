@@ -118,11 +118,51 @@ cp "$tmp/mdtohtml-$target/mdtohtml" "$INSTALL_DIR/mdtohtml.tmp"
 chmod 755 "$INSTALL_DIR/mdtohtml.tmp"
 mv -f "$INSTALL_DIR/mdtohtml.tmp" "$INSTALL_DIR/mdtohtml"
 
-# 置いた実行ファイルが、この環境で本当に動くか確かめる
-"$INSTALL_DIR/mdtohtml" --version ||
+# 置いた実行ファイルが、この環境で本当に動くか確かめる。標準エラー出力は、動かなかったとき
+# （glibc が足りないなど）だけ見せる（動いたときの PATH 上の重なりの注意は、下で詳しく出す）
+"$INSTALL_DIR/mdtohtml" --version 2>"$tmp/version.err" || {
+    cat "$tmp/version.err" >&2
     err "$INSTALL_DIR/mdtohtml を置きましたが、この環境では動きませんでした。Rust を入れていれば、cargo install mdtohtml-cli でインストールできます" \
         "Installed $INSTALL_DIR/mdtohtml, but it does not run on this system. If you have Rust, install it with: cargo install mdtohtml-cli"
+}
 msg "インストールしました: $INSTALL_DIR/mdtohtml" "Installed: $INSTALL_DIR/mdtohtml"
+
+# ── ほかの場所の mdtohtml ───────────────────────────────────
+# cargo install などで、PATH 上のほかの場所にも mdtohtml があると、PATH で先にあるほうが
+# 使われる。片方だけ更新すると古い版が動き続けるので、知らせる（消すかどうかは利用者が決める）
+first=""
+others=""
+old_ifs=$IFS
+IFS=:
+set -f
+for dir in $PATH; do
+    f="${dir:-.}/mdtohtml"
+    [ -f "$f" ] && [ -x "$f" ] || continue
+    [ -n "$first" ] || first="$f"
+    [ "$f" -ef "$INSTALL_DIR/mdtohtml" ] && continue
+    case "$others" in *"$f
+"*) continue ;; esac
+    others="$others$f
+"
+done
+set +f
+IFS=$old_ifs
+if [ -n "$others" ]; then
+    echo
+    if [ -n "$first" ] && ! [ "$first" -ef "$INSTALL_DIR/mdtohtml" ]; then
+        msg "注意: PATH で先にある $first が使われます（いま入れたものではありません）。" \
+            "Note: $first comes earlier on your PATH, so it is used instead of the one just installed."
+    else
+        msg "注意: PATH 上のほかの場所にも mdtohtml があります（使われるのは、いま入れたものです）。" \
+            "Note: there are other copies of mdtohtml on your PATH (the one just installed is used)."
+    fi
+    printf '%s' "$others" | while IFS= read -r f; do
+        echo "  $f"
+    done
+    msg "片方だけ更新すると古い版が動き続けます。使わないほうを削除してください。それぞれの入れ方と削除のしかたは次で確かめられます:" \
+        "Updating only one of them leaves the old version running. Remove the ones you do not use. To see how each was installed and how to remove it, run:"
+    echo "  \"$INSTALL_DIR/mdtohtml\" --install-info"
+fi
 
 case ":$PATH:" in
     *":$INSTALL_DIR:"*) ;;
