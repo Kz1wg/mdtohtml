@@ -1,0 +1,5 @@
+# Windows 版は C ランタイムを静的リンクし、VC++ ランタイム（vcruntime140.dll）が
+# 入っていない PC でも動くようにする。v0.7.0 までは vcruntime140.dll に依存していた。
+# Release の「Check CRT (Windows)」で、依存していないことを確かめる
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]

@@ -48,7 +48,17 @@ irm https://raw.githubusercontent.com/Kz1wg/mdtohtml/master/install.ps1 | iex
   - Windows は、置き場所をユーザーの PATH に自動で追加します。新しく開いたターミナルから使えます
   - Mac / Linux は、`~/.local/bin` が PATH に入っていなければ、追加する方法を表示します
 - 同じコマンドをもう一度実行すると、最新版に更新します
-- 環境変数で、バージョン（`MDTOHTML_VERSION=v0.5.1`）や置き場所（`MDTOHTML_INSTALL_DIR`）を指定できます
+- 環境変数で、バージョン（`MDTOHTML_VERSION`。`v0.5.1` など）や置き場所（`MDTOHTML_INSTALL_DIR`）を指定できます。`sh` に渡すか、`irm` の前に設定します：
+
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/Kz1wg/mdtohtml/master/install.sh | MDTOHTML_VERSION=v0.5.1 sh
+  ```
+
+  ```powershell
+  $env:MDTOHTML_VERSION = 'v0.5.1'; irm https://raw.githubusercontent.com/Kz1wg/mdtohtml/master/install.ps1 | iex
+  ```
+
+- v0.8.0 から、Linux 版は glibc 2.17 以降で動き、Windows 版は Visual C++ ランタイムがなくても動きます。musl の Linux（Alpine など）向けの実行ファイルはないので、`cargo install mdtohtml-cli` で入れてください
 
 アンインストールするときは、置き場所の `mdtohtml`（Windows では `mdtohtml.exe`）を削除します。
 Windows では、必要なら環境変数の設定画面で、ユーザーの PATH からそのフォルダを外します。

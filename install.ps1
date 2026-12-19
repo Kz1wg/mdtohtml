@@ -21,6 +21,8 @@
 
     $repo = 'Kz1wg/mdtohtml'
     $version = if ($env:MDTOHTML_VERSION) { $env:MDTOHTML_VERSION } else { 'latest' }
+    # Accept a version without the leading v (0.7.0)
+    if ($version -ne 'latest' -and -not $version.StartsWith('v')) { $version = "v$version" }
     $installDir = if ($env:MDTOHTML_INSTALL_DIR) { $env:MDTOHTML_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'Programs\mdtohtml' }
 
     if ($env:MDTOHTML_BASE_URL) {
@@ -69,17 +71,34 @@
         Copy-Item (Join-Path $tmp "mdtohtml-$target\mdtohtml.exe") $exe -Force
         Unblock-File $exe
 
+        # Make sure the installed executable actually runs on this PC
+        & $exe --version
+        if ($LASTEXITCODE -ne 0) {
+            throw "Installed $exe, but it does not run on this PC (exit code $LASTEXITCODE). If you have Rust, install it with: cargo install mdtohtml-cli"
+        }
+
         # -- add to the user PATH --
-        $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+        # Read the raw value, so that entries such as %USERPROFILE%\... stay as they are,
+        # and write it back with the same registry type (normally REG_EXPAND_SZ).
+        # [Environment]::GetEnvironmentVariable would expand them and save them as fixed paths.
+        $envKey = Get-Item -Path 'HKCU:\Environment'
+        $userPath = $envKey.GetValue('Path', '', 'DoNotExpandEnvironmentNames')
         $entries = @($userPath -split ';' | Where-Object { $_ })
-        if ($entries -notcontains $installDir) {
-            [Environment]::SetEnvironmentVariable('Path', (($entries + $installDir) -join ';'), 'User')
+        $present = $entries | Where-Object {
+            [Environment]::ExpandEnvironmentVariables($_).TrimEnd('\') -eq $installDir.TrimEnd('\')
+        }
+        if (-not $present) {
+            $kind = if ($envKey.GetValueNames() -contains 'Path') { $envKey.GetValueKind('Path') } else { 'ExpandString' }
+            Set-ItemProperty -Path 'HKCU:\Environment' -Name 'Path' -Value (($entries + $installDir) -join ';') -Type $kind
+            # Tell Windows that the environment changed, so that new terminals get the new PATH.
+            # Setting and removing a variable through .NET sends that notification.
+            [Environment]::SetEnvironmentVariable('MDTOHTML_INSTALL_NOTIFY', '1', 'User')
+            [Environment]::SetEnvironmentVariable('MDTOHTML_INSTALL_NOTIFY', $null, 'User')
             Write-Host "Added to PATH: $installDir (takes effect in new terminals)"
         }
         if (($env:Path -split ';') -notcontains $installDir) { $env:Path = "$env:Path;$installDir" }
 
         Write-Host "Installed: $exe"
-        & $exe --version
         Write-Host ''
         Write-Host 'Usage: mdtohtml --help'
     } finally {

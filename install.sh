@@ -12,11 +12,12 @@
 #   MDTOHTML_BASE_URL     ダウンロード元（テスト・ミラー用）。既定は GitHub Releases
 #
 # メッセージは MDTOHTML_LANG・LC_ALL・LC_MESSAGES・LANG が ja で始まれば日本語、それ以外は英語
+#
+# 全体を main にまとめ、最後の行で呼ぶ。curl | sh で通信が途中で切れても、
+# 途中までのスクリプトが実行されることはない
 set -eu
 
 REPO="Kz1wg/mdtohtml"
-VERSION="${MDTOHTML_VERSION:-latest}"
-INSTALL_DIR="${MDTOHTML_INSTALL_DIR:-$HOME/.local/bin}"
 
 # ── 表示言語 ────────────────────────────────────────────────
 lang_tag="${MDTOHTML_LANG:-${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}}"
@@ -41,6 +42,15 @@ need() {
         err "$1 が見つかりません。インストールしてから再実行してください" "$1 not found. Install it and run this again"
 }
 
+main() {
+VERSION="${MDTOHTML_VERSION:-latest}"
+# v を省いた指定（0.7.0）も受け付ける
+case "$VERSION" in
+    latest | v*) ;;
+    *) VERSION="v$VERSION" ;;
+esac
+INSTALL_DIR="${MDTOHTML_INSTALL_DIR:-$HOME/.local/bin}"
+
 # ── 対象の判定 ──────────────────────────────────────────────
 os="$(uname -s)"
 arch="$(uname -m)"
@@ -57,6 +67,11 @@ case "$os/$arch" in
     *) err "この環境（$os / ${arch}）向けの実行ファイルはありません。Rust を入れていれば、cargo install mdtohtml-cli でインストールできます" \
            "No prebuilt binary for this system ($os / $arch). If you have Rust, install it with: cargo install mdtohtml-cli" ;;
 esac
+# Linux 版は glibc 向け。Alpine など musl の Linux では動かない
+if [ "$os" = Linux ] && ldd --version 2>&1 | grep -qi musl; then
+    err "musl の Linux（Alpine など）向けの実行ファイルはありません。Rust を入れていれば、cargo install mdtohtml-cli でインストールできます" \
+        "No prebuilt binary for Linux with musl (Alpine and others). If you have Rust, install it with: cargo install mdtohtml-cli"
+fi
 
 if [ -n "${MDTOHTML_BASE_URL:-}" ]; then
     base="$MDTOHTML_BASE_URL"
@@ -103,8 +118,11 @@ cp "$tmp/mdtohtml-$target/mdtohtml" "$INSTALL_DIR/mdtohtml.tmp"
 chmod 755 "$INSTALL_DIR/mdtohtml.tmp"
 mv -f "$INSTALL_DIR/mdtohtml.tmp" "$INSTALL_DIR/mdtohtml"
 
+# 置いた実行ファイルが、この環境で本当に動くか確かめる
+"$INSTALL_DIR/mdtohtml" --version ||
+    err "$INSTALL_DIR/mdtohtml を置きましたが、この環境では動きませんでした。Rust を入れていれば、cargo install mdtohtml-cli でインストールできます" \
+        "Installed $INSTALL_DIR/mdtohtml, but it does not run on this system. If you have Rust, install it with: cargo install mdtohtml-cli"
 msg "インストールしました: $INSTALL_DIR/mdtohtml" "Installed: $INSTALL_DIR/mdtohtml"
-"$INSTALL_DIR/mdtohtml" --version || true
 
 case ":$PATH:" in
     *":$INSTALL_DIR:"*) ;;
@@ -117,3 +135,6 @@ case ":$PATH:" in
 esac
 echo
 msg "使い方: mdtohtml --help" "Usage: mdtohtml --help"
+}
+
+main "$@"

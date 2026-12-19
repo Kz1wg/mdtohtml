@@ -48,7 +48,17 @@ irm https://raw.githubusercontent.com/Kz1wg/mdtohtml/master/install.ps1 | iex
   - On Windows, the folder is added to your user PATH automatically and works in new terminals
   - On macOS / Linux, if `~/.local/bin` is not on your PATH, the installer tells you how to add it
 - Run the same command again to update to the latest version
-- Use environment variables to choose the version (`MDTOHTML_VERSION=v0.5.1`) or the folder (`MDTOHTML_INSTALL_DIR`)
+- Use environment variables to choose the version (`MDTOHTML_VERSION`, such as `v0.5.1`) or the folder (`MDTOHTML_INSTALL_DIR`). Give them to `sh` or set them before `irm`:
+
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/Kz1wg/mdtohtml/master/install.sh | MDTOHTML_VERSION=v0.5.1 sh
+  ```
+
+  ```powershell
+  $env:MDTOHTML_VERSION = 'v0.5.1'; irm https://raw.githubusercontent.com/Kz1wg/mdtohtml/master/install.ps1 | iex
+  ```
+
+- From v0.8.0, the Linux build runs on glibc 2.17 or later, and the Windows build does not need the Visual C++ runtime. There is no build for Linux with musl (such as Alpine); install with `cargo install mdtohtml-cli` instead
 
 To uninstall, delete `mdtohtml` (`mdtohtml.exe` on Windows) from that folder.
 On Windows, you can also remove the folder from your user PATH in the environment variable settings.

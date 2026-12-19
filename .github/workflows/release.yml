@@ -65,8 +65,45 @@ jobs:
         if: matrix.target != 'x86_64-apple-darwin'
         run: cargo test --release --target ${{ matrix.target }}
 
+      - name: Install cargo-zigbuild (Linux)
+        # Linux 版は zig でリンクし、glibc 2.17 以降の古い Linux でも動くようにする
+        # （runner の glibc でリンクすると、v0.7.0 のように glibc 2.34 以降が必要になる）
+        if: runner.os == 'Linux'
+        run: |
+          python3 -m pip install --user --break-system-packages ziglang
+          cargo install --locked cargo-zigbuild
+
       - name: Build
-        run: cargo build --release --target ${{ matrix.target }}
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            # 出力先は cargo build と同じ target/<target>/release
+            cargo zigbuild --release --target ${{ matrix.target }}.2.17
+          else
+            cargo build --release --target ${{ matrix.target }}
+          fi
+
+      - name: Check glibc version (Linux)
+        # 必要な glibc が 2.17 までか（古い Linux で動くか）
+        if: runner.os == 'Linux'
+        run: |
+          need=$(objdump -T target/${{ matrix.target }}/release/mdtohtml | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -V | tail -n 1)
+          echo "required glibc: $need"
+          if [ "$(printf '%s\n' "$need" 2.17 | sort -V | tail -n 1)" != 2.17 ]; then
+            echo "::error::glibc $need が必要になっています（2.17 までにする）"
+            exit 1
+          fi
+
+      - name: Check CRT (Windows)
+        # VC++ ランタイムが入っていない PC でも動くよう、vcruntime140.dll に依存しないこと（.cargo/config.toml）
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $exe = "target/${{ matrix.target }}/release/mdtohtml.exe"
+          if (Select-String -Path $exe -Pattern 'vcruntime140' -SimpleMatch -Quiet) {
+            Write-Output "::error::mdtohtml.exe が vcruntime140.dll に依存しています"
+            exit 1
+          }
 
       - name: Package (Windows)
         if: runner.os == 'Windows'
@@ -152,3 +189,8 @@ jobs:
           printf '# Test\n\n## Section\n' > check.md
           mdtohtml --toc check.md
           grep -q 'nav class="toc"' check.html
+
+      - name: Run on an older Linux (glibc 2.28)
+        # 古い Linux でも動くか。AlmaLinux 8 は RHEL 8 と同じ glibc 2.28
+        if: runner.os == 'Linux'
+        run: docker run --rm -v "$HOME/.local/bin:/b:ro" almalinux:8 /b/mdtohtml --version
