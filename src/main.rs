@@ -214,8 +214,8 @@ fn arg_helps() -> Vec<(&'static str, &'static str, &'static str, Option<&'static
         ("check", links,
             tr!("HTML を作らずに文書を検査する", "Check documents without writing HTML"),
             Some(tr!(
-                "Markdown のリンク先と見出し、ローカル画像、見出しの ID と出力先の重複を調べる。-l や -e は不要。-r でリンク先の文書内も検査する。外部 URL は調べない。問題があれば終了コードは 1。",
-                "Check Markdown links and anchors, local images, duplicate heading IDs and output conflicts. No need for -l or -e. Add -r to check inside linked documents too. External URLs are skipped. Exit code 1 indicates a problem."))),
+                "Markdown のリンク先と見出し、ローカル画像、見出しの ID と出力先の重複、Markdown より古い HTML（直したあと作り直していない）を調べる。-l や -e は不要。-r でリンク先の文書内も検査する。外部 URL は調べない。問題があれば終了コードは 1。",
+                "Check Markdown links and anchors, local images, duplicate heading IDs, output conflicts, and HTML older than its Markdown (not regenerated after an edit). No need for -l or -e. Add -r to check inside linked documents too. External URLs are skipped. Exit code 1 indicates a problem."))),
         ("md_links", links,
             tr!("Markdown へのリンクを .html へのリンクに書き換える", "Rewrite links to Markdown files so they point to the .html files"),
             Some(tr!(
@@ -1541,9 +1541,24 @@ fn check_md(md: &str, src: &Path, opts: &ConvertOptions) -> Report {
             _ => {}
         }
     }
+    if let Some(html) = stale_html(src) {
+        issues += 1;
+        eprintln!("{}", tr!(
+            format!("HTML が古くなっています（Markdown を直したあと作り直していません）: {}", html.display()),
+            format!("HTML is out of date (the Markdown was changed after it was generated): {}", html.display())
+        ));
+    }
     let mut report = rewrite_md_links(&mut events, src, base, opts, &ids);
     report.issues += issues;
     report
+}
+
+/// Markdown より更新日時が古い HTML のパス。HTML が無ければ None（まだ変換していない文書は対象外）
+fn stale_html(src: &Path) -> Option<PathBuf> {
+    let html = src.with_extension("html");
+    let md_time = fs::metadata(src).and_then(|m| m.modified()).ok()?;
+    let html_time = fs::metadata(&html).and_then(|m| m.modified()).ok()?;
+    (md_time > html_time).then_some(html)
 }
 
 fn process_md(target: &Path, opts: &ConvertOptions, nav: Option<&Nav>) -> MyResult<Report> {

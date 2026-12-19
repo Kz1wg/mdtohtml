@@ -249,3 +249,25 @@ fn recursive_pages_link_back_to_the_entry() {
     assert!(f.run(&["top.md"]).status.success());
     assert!(!f.read("top.html").contains("doc-nav\""));
 }
+
+#[test]
+fn check_reports_html_older_than_markdown() {
+    let f = Fixture::new("stale");
+    f.write("index.md", "# Index\n\n[spec](spec.md)\n");
+    f.write("spec.md", "# Spec\n");
+    // まだ HTML が無い文書は問題にしない
+    assert!(f.run(&["--check", "-r", "index.md"]).status.success());
+
+    assert!(f.run(&["-r", "index.md"]).status.success());
+    assert!(f.run(&["--check", "-r", "index.md"]).status.success());
+
+    // HTML を作った後で Markdown を直した
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(60);
+    fs::File::options().write(true).open(f.0.join("spec.html")).unwrap().set_modified(old).unwrap();
+    let out = f.run(&["--check", "-r", "index.md"]);
+    assert_eq!(out.status.code(), Some(1));
+    let error = String::from_utf8(out.stderr).unwrap();
+    assert!(error.contains("out of date") && error.contains("spec.html"), "{error}");
+    assert!(!error.contains("index.html"), "{error}");
+    assert!(String::from_utf8(out.stdout).unwrap().contains("Problems: 1"));
+}

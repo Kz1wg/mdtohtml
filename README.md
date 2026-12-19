@@ -113,7 +113,7 @@ Supported extensions are `.md`, `.markdown`, and `.mdown`.
 | `--toc` | Add a table of contents built from `##` and `###` headings |
 | `-e`, `--embed-images` | Embed local images as base64, including paths with a query such as `figure.png?v=2` |
 | `--offline` | Embed KaTeX (used for math) and Mermaid (used for diagrams) in the HTML so the file makes no external requests |
-| `--check` | Check links, images, heading IDs and output paths without writing HTML |
+| `--check` | Check links, images, heading IDs, output paths, and out-of-date HTML without writing HTML |
 | `-l`, `--md-links` | Rewrite links to Markdown files so they point to the `.html` files |
 | `-r`, `--recursive` | Also convert the Markdown files that are linked to (implies `-l`) |
 | `--width <WIDTH>` | Maximum width of the body text (default `800px`). A plain number is treated as px; values such as `90%` or `60em` also work |
@@ -289,6 +289,8 @@ Run `mdtohtml --check docs/index.md` to check the following without creating or 
 - Missing local files referenced by Markdown image syntax
 - Duplicate explicit heading IDs within a document
 - Conflicting HTML output paths among the documents checked
+- HTML that is out of date: an existing `.html` file older than its Markdown, which means the Markdown was changed and the HTML was not regenerated. Documents without an `.html` file yet are skipped
+  - This compares file modification times. Right after a `git clone` or checkout of a repository that also commits the HTML, the times may not reflect the order of edits, so the check can report HTML as out of date
 
 Use `mdtohtml --check -r docs/index.md` to check inside linked documents too. The usual scope and limit for `-r` apply. External URLs and image contents are skipped.
 
