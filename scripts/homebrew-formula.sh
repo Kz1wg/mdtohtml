@@ -1,20 +1,54 @@
 #!/bin/sh
 # Homebrew の formula（tap の Formula/mdtohtml.rb）を標準出力に書く。
-# Release（.github/workflows/release.yml）が、公開したリリースの SHA256SUMS.txt を渡して実行し、
-# github.com/Kz1wg/homebrew-tap に push する。手で試すとき:
-#   sh scripts/homebrew-formula.sh v0.8.2 SHA256SUMS.txt > mdtohtml.rb
+# .github/workflows/homebrew.yml が、公開したリリースの SHA256SUMS.txt と、
+# brew bottle --json が書いた bottle の JSON を渡して実行し、github.com/Kz1wg/homebrew-tap に push する。
+#   sh scripts/homebrew-formula.sh v0.8.2 SHA256SUMS.txt                 # bottle なし（bottle を作るとき）
+#   sh scripts/homebrew-formula.sh v0.8.2 SHA256SUMS.txt bottles/*.json  # bottle 付き（tap に置くもの）
 #
 # ソースからビルドせず、Release の tar.gz（macOS / Linux、arm64 / x86_64）をそのまま入れる。
 # 利用者の手元に Rust は要らない。
+# bottle（Homebrew 用のビルド済みパッケージ）を載せるのは、bottle の無い formula を Homebrew が
+# 「ソースからビルドするもの」として扱い、CLT（Command Line Tools）が古い・無い Mac では入れないため。
 set -eu
 
-if [ $# -ne 2 ]; then
-  echo "usage: sh $0 <version> <SHA256SUMS.txt>" >&2
+if [ $# -lt 2 ]; then
+  echo "usage: sh $0 <version> <SHA256SUMS.txt> [<bottle.json>...]" >&2
   exit 2
 fi
 version=${1#v}
 sums=$2
+shift 2
 base="https://github.com/Kz1wg/mdtohtml/releases/download/v$version"
+
+# bottle の JSON から「  bottle do … end」を作る。JSON の形（brew bottle --json）:
+#   {"kz1wg/tap/mdtohtml": {"bottle": {"cellar": "any_skip_relocation",
+#                                      "tags": {"arm64_sequoia": {"sha256": "…"}}}}}
+# 実行ファイルは Homebrew の置き場所（/opt/homebrew など）に依存しないので、cellar は
+# any_skip_relocation（どこにでもそのまま置ける）のはず。違ったら止める
+bottle_block=""
+if [ $# -gt 0 ]; then
+  lines=$(jq -r '.[] | .bottle as $b | $b.tags | to_entries[] | "\($b.cellar) \(.key) \(.value.sha256)"' "$@" | sort -k2)
+  if [ -z "$lines" ]; then
+    echo "bottle の JSON に tags がありません: $*" >&2
+    exit 1
+  fi
+  bottle_block="
+  bottle do
+    root_url \"$base\""
+  while read -r cellar tag digest; do
+    if [ "$cellar" != any_skip_relocation ]; then
+      echo "bottle $tag の cellar が any_skip_relocation ではありません: $cellar" >&2
+      exit 1
+    fi
+    bottle_block="$bottle_block
+    sha256 cellar: :any_skip_relocation, $tag: \"$digest\""
+  done <<LINES
+$lines
+LINES
+  bottle_block="$bottle_block
+  end
+"
+fi
 
 # SHA256SUMS.txt の行は "<sha256>  mdtohtml-<target>.tar.gz"
 sha() {
@@ -38,7 +72,7 @@ class Mdtohtml < Formula
   homepage "https://kz1wg.github.io/mdtohtml/"
   version "$version"
   license "MIT"
-
+$bottle_block
   on_macos do
     on_arm do
       url "$base/mdtohtml-aarch64-apple-darwin.tar.gz"

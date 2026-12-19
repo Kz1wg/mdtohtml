@@ -1,0 +1,173 @@
+# Homebrew の tap（github.com/Kz1wg/homebrew-tap）を、公開したリリースに合わせる。
+# 利用者は brew install kz1wg/tap/mdtohtml で入れる。
+#
+#   1. bottle:  macOS（Apple Silicon・Intel）と Linux（x86_64・arm64）で bottle を作る
+#   2. publish: bottle をリリースに添付し、bottle 付きの formula を tap に push する
+#   3. verify:  利用者と同じ brew install で、bottle から入って動くか確かめる
+#
+# bottle（Homebrew 用のビルド済みパッケージ）が無い formula は「ソースからビルドするもの」として
+# 扱われ、CLT（Command Line Tools）が古い・入っていない Mac では入らない。bottle があれば CLT は要らない。
+#
+# Release（release.yml）がタグごとに呼ぶ。Actions タブから手動でも実行できる（tag に v0.8.2 など。
+# 公開済みのリリースに bottle を付け直したいとき）。
+# tap に push するトークンを、このリポジトリの Secrets の HOMEBREW_TAP_TOKEN に入れておく
+# （fine-grained token。対象のリポジトリは homebrew-tap だけ、権限は Contents の Read and write）。
+name: Homebrew
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "公開済みのリリースのタグ（例: v0.8.2）"
+        required: true
+        type: string
+
+permissions:
+  contents: write # リリースに bottle を添付するのに必要
+
+env:
+  TAG: ${{ inputs.tag }}
+  # 途中で brew が tap を更新し、入れ替えた formula が戻らないように
+  HOMEBREW_NO_AUTO_UPDATE: "1"
+  HOMEBREW_NO_ENV_HINTS: "1"
+
+jobs:
+  bottle:
+    name: Bottle (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # macOS は Homebrew が対応する最も古い版（15）で作る。新しい macOS では、古い版向けの
+        # bottle がそのまま使われる（同じ CPU に限る）。Linux の bottle は CPU ごとに 1 つ
+        os: [macos-15, macos-15-intel, ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Homebrew (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          if [ ! -x /home/linuxbrew/.linuxbrew/bin/brew ]; then
+            NONINTERACTIVE=1 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+          fi
+          echo /home/linuxbrew/.linuxbrew/bin >> "$GITHUB_PATH"
+
+      - name: Download checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS.txt
+
+      - name: Build bottle
+        run: |
+          brew tap kz1wg/tap
+          # tap の formula を、この版の bottle なしの formula に入れ替えてから入れる
+          sh scripts/homebrew-formula.sh "$TAG" SHA256SUMS.txt > "$(brew --repository kz1wg/tap)/Formula/mdtohtml.rb"
+          brew install --build-bottle kz1wg/tap/mdtohtml
+          brew bottle --json --root-url="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG" kz1wg/tap/mdtohtml
+          ls -l mdtohtml--*
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bottle-${{ matrix.os }}
+          path: mdtohtml--*
+
+  publish:
+    name: Update Homebrew tap
+    needs: bottle
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check token
+        env:
+          TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::error::Secrets に HOMEBREW_TAP_TOKEN がありません（期限切れの場合も作り直す）。登録してから、失敗したジョブを再実行してください"
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          path: bottles
+          pattern: bottle-*
+          merge-multiple: true
+
+      - name: Download checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS.txt
+
+      - name: Attach bottles to the release
+        # brew は <root_url>/mdtohtml-<版>.<tag>.bottle.tar.gz を取りに来る。brew bottle が作るファイルは
+        # mdtohtml--<版>…（- が 2 つ）なので、JSON の filename（取りに来る名前）に変えて添付する
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: bottles
+        run: |
+          for json in *.bottle.json; do
+            jq -r '.[].bottle.tags[] | "\(.local_filename) \(.filename)"' "$json" | while read -r local remote; do
+              mv "$local" "$remote"
+            done
+          done
+          ls -l
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber ./*.bottle.tar.gz
+
+      - uses: actions/checkout@v7
+        with:
+          repository: Kz1wg/homebrew-tap
+          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          path: tap
+
+      - name: Update formula
+        run: |
+          mkdir -p tap/Formula
+          sh scripts/homebrew-formula.sh "$TAG" SHA256SUMS.txt bottles/*.bottle.json > tap/Formula/mdtohtml.rb
+          cat tap/Formula/mdtohtml.rb
+          cd tap
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/mdtohtml.rb
+          # 同じ内容で再実行したときは変更がないので、コミットしない
+          if git diff --cached --quiet; then
+            echo "formula は最新です"
+          else
+            git commit -m "mdtohtml ${TAG#v}"
+            git push
+          fi
+
+  # 利用者と同じ手順（brew install）で入れて、bottle から入るか・動くか確かめる。
+  # macos-latest は bottle を作った macOS 15 より新しいので、古い版向けの bottle が使われることも確かめられる
+  verify:
+    name: Verify Homebrew (${{ matrix.os }})
+    needs: publish
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel, ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Set up Homebrew (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          if [ ! -x /home/linuxbrew/.linuxbrew/bin/brew ]; then
+            NONINTERACTIVE=1 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+          fi
+          echo /home/linuxbrew/.linuxbrew/bin >> "$GITHUB_PATH"
+
+      - name: Install and run
+        run: |
+          brew install kz1wg/tap/mdtohtml
+          # bottle から入ったか（ソースからのビルド扱いだと、CLT が古い Mac で入らない）
+          brew info --json=v2 kz1wg/tap/mdtohtml | jq -e '.formulae[0].installed[0].poured_from_bottle == true'
+          # formula の test（版の表示と、目次付きの変換）
+          brew test mdtohtml
+          mdtohtml --version
+          mdtohtml --version | grep -qxF "mdtohtml ${TAG#v}"
+          MDTOHTML_LANG=en mdtohtml --install-info | tee info.txt
+          grep -q 'Installed with: Homebrew' info.txt

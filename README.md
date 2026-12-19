@@ -69,7 +69,8 @@ On Windows, you can also remove the folder from your user PATH in the environmen
 brew install kz1wg/tap/mdtohtml
 ```
 
-- Installs the same prebuilt binary as the one-line install. Rust is not needed
+- Installs the same prebuilt binary as the one-line install. Neither Rust nor Xcode's Command Line Tools are needed
+- The first time, Homebrew asks whether to trust this tap (`Do you want to proceed with the trust change?`). Answer `y`
 - Update with `brew upgrade mdtohtml`
 
 ### Install a prebuilt binary manually

@@ -69,7 +69,8 @@ Windows では、必要なら環境変数の設定画面で、ユーザーの PA
 brew install kz1wg/tap/mdtohtml
 ```
 
-- コマンド 1 行のインストールと同じ、ビルド済みの実行ファイルを入れます。Rust は要りません
+- コマンド 1 行のインストールと同じ、ビルド済みの実行ファイルを入れます。Rust も Xcode の Command Line Tools も要りません
+- 初めてのときは、この tap を信頼するかを聞かれます（`Do you want to proceed with the trust change?`）。`y` で進みます
 - 更新は `brew upgrade mdtohtml` です
 
 ### ビルド済みの実行ファイルを手動で入れる
