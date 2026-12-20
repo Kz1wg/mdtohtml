@@ -2,12 +2,24 @@
 
 English | [日本語](README.ja.md)
 
-A command-line tool that turns the Markdown in your development projects into HTML that is easy for people to read.
-The CSS is embedded in the output, so each generated file can be opened directly in a browser.
+A command-line tool that turns the Markdown in your project (specs, design notes, decision logs, and the documents your AI assistant writes) into HTML that is easy to read.
+Tables, math, and Mermaid diagrams are rendered, and documents that link to each other can be converted together into pages you can click through in a browser.
+Each result is a single HTML file that opens in a browser and can be handed to someone as is. No server and no configuration file.
 
 **See the [examples](https://kz1wg.github.io/mdtohtml/en/index.html) for what the output looks like.** They are a set of linked specs and design notes, converted with a single `mdtohtml -r --toc index.md`.
 
 [![Output of mdtohtml: a table of contents fixed on the left, a note, and a table aligned with the body text](docs/images/screenshot.png)](https://kz1wg.github.io/mdtohtml/en/index.html)
+
+## Quick start
+
+```bash
+brew install kz1wg/tap/mdtohtml     # macOS / Linux (or use the one-line install below)
+mdtohtml spec.md                    # writes spec.html next to spec.md
+mdtohtml -r --toc docs/index.md     # converts index.md and every document it links to
+```
+
+- On Windows, run `irm https://raw.githubusercontent.com/Kz1wg/mdtohtml/master/install.ps1 | iex` in PowerShell. See [Installation](#installation) for other ways
+- With an AI agent, just ask: "Turn docs/spec.md into HTML with mdtohtml. Run `mdtohtml --help` to see how to use it." ([more](#using-it-from-an-ai-agent))
 
 ## Philosophy
 

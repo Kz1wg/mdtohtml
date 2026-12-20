@@ -2,12 +2,24 @@
 
 [English](README.md) | 日本語
 
-開発プロジェクトの Markdown を、人が読みやすい HTML ファイルに変換するコマンドラインツールです。
-CSS は HTML の中に埋め込むので、生成されたファイル1つをブラウザで開くだけで表示できます。
+開発プロジェクトの Markdown（仕様書・設計メモ・決定事項の記録、AI が書いた文書など）を、人が読みやすい HTML に変換するコマンドラインツールです。
+表・数式・Mermaid の図はそのまま表示され、互いにリンクした文書は、まとめて変換すればブラウザでたどって読めるページになります。
+変換した結果は、ブラウザで開くだけで読める 1 つの HTML ファイルです。そのまま人に渡せて、サーバーも設定ファイルも要りません。
 
 **実際の表示は[サンプル](https://kz1wg.github.io/mdtohtml/ja/index.html)で見られます。** 互いにリンクした仕様書・設計書を、`mdtohtml -r --toc index.md` の 1 コマンドで変換したものです。
 
-[![mdtohtml の出力例。左に固定された目次、Note の注記、本文と幅のそろった表](docs/images/screenshot.png)](https://kz1wg.github.io/mdtohtml/en/index.html)
+[![mdtohtml の出力例。左に固定された目次、Note の注記、本文と幅のそろった表](docs/images/screenshot.png)](https://kz1wg.github.io/mdtohtml/ja/index.html)
+
+## すぐ試す
+
+```bash
+brew install kz1wg/tap/mdtohtml     # macOS / Linux（下のコマンド 1 行のインストールでもよい）
+mdtohtml spec.md                    # spec.md の隣に spec.html ができる
+mdtohtml -r --toc docs/index.md     # index.md と、そこからリンクしている文書をまとめて変換する
+```
+
+- Windows では、PowerShell で `irm https://raw.githubusercontent.com/Kz1wg/mdtohtml/master/install.ps1 | iex` を実行します。ほかの入れ方は[インストール](#インストール)を見てください
+- AI エージェントには「docs/spec.md を mdtohtml で HTML にして。使い方は `mdtohtml --help` で確かめて」と頼めば使ってくれます（[詳しく](#ai-エージェントから使う)）
 
 ## このツールの考え方
 
