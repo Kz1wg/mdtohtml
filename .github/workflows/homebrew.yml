@@ -1,7 +1,7 @@
 # Homebrew の tap（github.com/Kz1wg/homebrew-tap）を、公開したリリースに合わせる。
 # 利用者は brew install kz1wg/tap/mdtohtml で入れる。
 #
-#   1. bottle:  macOS（Apple Silicon・Intel）と Linux（x86_64・arm64）で bottle を作る
+#   1. bottle:  macOS（Apple Silicon）と Linux（x86_64・arm64）で bottle を作る
 #   2. publish: bottle をリリースに添付し、bottle 付きの formula を tap に push する
 #   3. verify:  利用者と同じ brew install で、bottle から入って動くか確かめる
 #
@@ -43,8 +43,11 @@ jobs:
       fail-fast: false
       matrix:
         # macOS は Homebrew が対応する最も古い版（15）で作る。新しい macOS では、古い版向けの
-        # bottle がそのまま使われる（同じ CPU に限る）。Linux の bottle は CPU ごとに 1 つ
-        os: [macos-15, macos-15-intel, ubuntu-latest, ubuntu-24.04-arm]
+        # bottle がそのまま使われる（同じ CPU に限る）。Linux の bottle は CPU ごとに 1 つ。
+        # Intel の Mac は作らない。Homebrew は 2026-09 に対応をやめ、macOS 27 は Intel で動かず、
+        # GitHub も 2027 年に Intel の Mac の実行環境をなくす。Intel の Mac でも、formula の
+        # Intel 用のダウンロード先から入れられる（bottle が無いので CLT が要る）
+        os: [macos-15, ubuntu-latest, ubuntu-24.04-arm]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -68,7 +71,9 @@ jobs:
           # tap の formula を、この版の bottle なしの formula に入れ替えてから入れる
           sh scripts/homebrew-formula.sh "$TAG" SHA256SUMS.txt > "$(brew --repository kz1wg/tap)/Formula/mdtohtml.rb"
           brew install --build-bottle kz1wg/tap/mdtohtml
-          brew bottle --json --root-url="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG" kz1wg/tap/mdtohtml
+          # --no-rebuild: tap の履歴に同じ版の formula があると、brew bottle は作り直しとみなして
+          # rebuild を 1 にする（ファイルが .bottle.1.tar.gz になる）。中身は同じ実行ファイルなので 0 のままにする
+          brew bottle --json --no-rebuild --root-url="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG" kz1wg/tap/mdtohtml
           ls -l mdtohtml--*
 
       - uses: actions/upload-artifact@v7
@@ -104,7 +109,7 @@ jobs:
         run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS.txt
 
       - name: Attach bottles to the release
-        # brew は <root_url>/mdtohtml-<版>.<tag>.bottle.tar.gz を取りに来る。brew bottle が作るファイルは
+        # brew は <root_url>/mdtohtml-<版>.<tag>.bottle.tar.gz（rebuild があれば .bottle.<rebuild>.tar.gz）を取りに来る。brew bottle が作るファイルは
         # mdtohtml--<版>…（- が 2 つ）なので、JSON の filename（取りに来る名前）に変えて添付する
         env:
           GH_TOKEN: ${{ github.token }}
@@ -116,7 +121,7 @@ jobs:
             done
           done
           ls -l
-          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber ./*.bottle.tar.gz
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber ./*.bottle*.tar.gz
 
       - uses: actions/checkout@v7
         with:
@@ -149,7 +154,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, macos-15-intel, ubuntu-latest, ubuntu-24.04-arm]
+        os: [macos-latest, ubuntu-latest, ubuntu-24.04-arm]
     runs-on: ${{ matrix.os }}
     steps:
       - name: Set up Homebrew (Linux)

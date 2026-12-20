@@ -32,9 +32,19 @@ if [ $# -gt 0 ]; then
     echo "bottle の JSON に tags がありません: $*" >&2
     exit 1
   fi
+  # rebuild（同じ版の bottle の作り直しの番号）。0 でなければ formula に書く（ファイル名が .bottle.<rebuild>.tar.gz になるため）
+  rebuild=$(jq -s '[.[][].bottle.rebuild] | unique | if length == 1 then .[0] else "mixed" end' "$@")
+  if [ "$rebuild" = '"mixed"' ]; then
+    echo "bottle の JSON で rebuild がそろっていません: $*" >&2
+    exit 1
+  fi
   bottle_block="
   bottle do
     root_url \"$base\""
+  if [ "$rebuild" != 0 ]; then
+    bottle_block="$bottle_block
+    rebuild $rebuild"
+  fi
   while read -r cellar tag digest; do
     if [ "$cellar" != any_skip_relocation ]; then
       echo "bottle $tag の cellar が any_skip_relocation ではありません: $cellar" >&2
